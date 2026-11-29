@@ -1,5 +1,6 @@
 package com.gavrovis.navyhod.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -39,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -62,6 +65,7 @@ import com.gavrovis.navyhod.SchedulePlanner
 import com.gavrovis.navyhod.SettingsStore
 import com.gavrovis.navyhod.StatusNotifier
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 
 @Composable
@@ -83,13 +87,18 @@ fun AppScreen(
     val languageTag = remember { store.languageTag() }
     var settings by remember { mutableStateOf(store.load()) }
     var alarms by remember { mutableStateOf(store.alarms()) }
+    var activeCycle by remember { mutableStateOf(store.activeCycle()) }
+    var stoppedCycle by remember { mutableStateOf(store.stoppedCycle()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val scope = rememberCoroutineScope()
 
     fun reload() {
         settings = store.load()
         alarms = store.alarms()
+        activeCycle = store.activeCycle()
+        stoppedCycle = store.stoppedCycle()
     }
 
     fun rescheduleAndNotify() {
@@ -146,6 +155,19 @@ fun AppScreen(
         editingId = null
     }
 
+    fun stopActiveCycle() {
+        activeCycle = null
+        AlarmService.stopAlarm(context)
+        // Сервис очищает цикл асинхронно, после этого подтягиваем фактическое состояние.
+        scope.launch {
+            var attempts = 0
+            while (attempts++ < 30 && store.activeCycle() != null) {
+                delay(100)
+            }
+            reload()
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -160,7 +182,16 @@ fun AppScreen(
     LaunchedEffect(Unit) {
         while (true) {
             delay(20_000)
+            reload()
             nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    BackHandler(enabled = editingId != null || tab != 0) {
+        if (editingId != null) {
+            editingId = null
+        } else {
+            tab = 0
         }
     }
 
@@ -220,18 +251,19 @@ fun AppScreen(
                 tab == 0 -> AlarmsTab(
                     alarms = alarms,
                     settings = settings,
-                    activeCycle = store.activeCycle(),
-                    stoppedCycle = store.stoppedCycle(),
+                    activeCycle = activeCycle,
+                    stoppedCycle = stoppedCycle,
                     nowMillis = nowMillis,
                     onToggle = ::toggleAlarm,
                     onOpen = { editingId = it },
                     onAdd = ::addAlarm,
+                    onStopCycle = ::stopActiveCycle,
                 )
                 else -> SettingsTab(
                     settings = settings,
                     alarms = alarms,
-                    activeCycle = store.activeCycle(),
-                    stoppedCycle = store.stoppedCycle(),
+                    activeCycle = activeCycle,
+                    stoppedCycle = stoppedCycle,
                     nowMillis = nowMillis,
                     darkTheme = darkTheme,
                     languageTag = languageTag,
@@ -262,8 +294,8 @@ private fun AlarmsTab(
     onToggle: (Long, Boolean) -> Unit,
     onOpen: (Long) -> Unit,
     onAdd: () -> Unit,
+    onStopCycle: () -> Unit,
 ) {
-    val context = LocalContext.current
     var confirmStop by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -314,7 +346,7 @@ private fun AlarmsTab(
             confirmButton = {
                 TextButton(onClick = {
                     confirmStop = false
-                    AlarmService.stopAlarm(context)
+                    onStopCycle()
                 }) { Text(stringResource(R.string.yes_stop)) }
             },
             dismissButton = {
@@ -413,15 +445,20 @@ private fun AlarmEditor(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack, modifier = Modifier.testTag("editor_back")) {
-                Text(stringResource(R.string.back))
-            }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
                 stringResource(R.string.editor_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 72.dp),
             )
+            TextButton(
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.CenterStart).testTag("editor_back"),
+            ) {
+                Text(stringResource(R.string.back))
+            }
         }
         Spacer(Modifier.height(8.dp))
         ScreenCard {

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -415,6 +417,17 @@ class AlarmScreenTest {
         assertNotNull(started)
         assertEquals(AlarmService.ACTION_STOP_ALL, started?.action)
         assertTrue(started!!.getBooleanExtra(AlarmService.EXTRA_CONFIRMED_STOP, false))
+    }
+
+    @Test
+    fun `banner disappears once the stop is confirmed`() {
+        val leave = System.currentTimeMillis() + 10 * 60_000L
+        store.setActiveCycle(SettingsStore.ActiveCycle(leave - 90 * 60_000L, leave, remindersOnly = true))
+        showScreen()
+        compose.onNodeWithText("Идут напоминания о выходе").assertIsDisplayed()
+        compose.onNodeWithTag("stop_cycle").performClick()
+        compose.onNodeWithText("Да, остановить").performClick()
+        compose.onAllNodesWithText("Идут напоминания о выходе").assertCountEquals(0)
     }
 
     @Test
