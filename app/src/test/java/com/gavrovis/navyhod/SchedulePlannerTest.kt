@@ -428,4 +428,39 @@ class SchedulePlannerTest {
         val after = SchedulePlanner.toMillis(at(5, 0))
         assertNull(SchedulePlanner.nextAlarmTrigger(after, listOf(noDays), settings(7, 0, 8, 0)))
     }
+
+    @Test
+    fun `main screen sorting is by departure clock time`() {
+        val late = AlarmItem(id = 1, wakeHour = 7, wakeMinute = 0, leaveHour = 8, leaveMinute = 0)
+        val night = AlarmItem(id = 2, wakeHour = 23, wakeMinute = 30, leaveHour = 1, leaveMinute = 0)
+        val early = AlarmItem(id = 3, wakeHour = 6, wakeMinute = 0, leaveHour = 7, leaveMinute = 30)
+        val sorted = AlarmItem.sortedForMainScreen(listOf(late, night, early))
+        assertEquals(listOf(2L, 3L, 1L), sorted.map { it.id })
+    }
+
+    @Test
+    fun `main screen sorting breaks departure ties by wake time`() {
+        val laterWake = AlarmItem(id = 1, wakeHour = 6, wakeMinute = 30, leaveHour = 7, leaveMinute = 30)
+        val earlierWake = AlarmItem(id = 2, wakeHour = 5, wakeMinute = 0, leaveHour = 7, leaveMinute = 30)
+        val sorted = AlarmItem.sortedForMainScreen(listOf(laterWake, earlierWake))
+        assertEquals(listOf(2L, 1L), sorted.map { it.id })
+    }
+
+    @Test
+    fun `main screen sorting keeps disabled alarms in place by time`() {
+        val off = AlarmItem(
+            id = 1, wakeHour = 5, wakeMinute = 0, leaveHour = 6, leaveMinute = 0, enabled = false,
+        )
+        val on = AlarmItem(id = 2, wakeHour = 7, wakeMinute = 0, leaveHour = 8, leaveMinute = 0, enabled = true)
+        val sorted = AlarmItem.sortedForMainScreen(listOf(on, off))
+        assertEquals(listOf(1L, 2L), sorted.map { it.id })
+    }
+
+    @Test
+    fun `main screen sorting handles empty and fully equal alarms stably`() {
+        assertEquals(emptyList<AlarmItem>(), AlarmItem.sortedForMainScreen(emptyList()))
+        val first = AlarmItem(id = 1, wakeHour = 7, wakeMinute = 0, leaveHour = 8, leaveMinute = 0)
+        val second = AlarmItem(id = 2, wakeHour = 7, wakeMinute = 0, leaveHour = 8, leaveMinute = 0)
+        assertEquals(listOf(1L, 2L), AlarmItem.sortedForMainScreen(listOf(first, second)).map { it.id })
+    }
 }

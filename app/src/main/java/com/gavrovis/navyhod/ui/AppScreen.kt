@@ -297,6 +297,7 @@ private fun AlarmsTab(
     onStopCycle: () -> Unit,
 ) {
     var confirmStop by remember { mutableStateOf(false) }
+    val sortedAlarms = remember(alarms) { AlarmItem.sortedForMainScreen(alarms) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 16.dp),
@@ -325,7 +326,7 @@ private fun AlarmsTab(
                 modifier = Modifier.padding(vertical = 24.dp),
             )
         }
-        alarms.forEach { alarm ->
+        sortedAlarms.forEach { alarm ->
             AlarmCard(
                 alarm = alarm,
                 settings = settings,

@@ -156,6 +156,27 @@ class AlarmScreenTest {
     }
 
     @Test
+    fun `alarms on main screen are sorted by departure time`() {
+        // Существующий будильник 1: выход 08:00. Добавляем два с выходом 07:30:
+        // у будильника 3 подъём раньше (05:00 против 06:30), он должен быть первым,
+        // а выключенный будильник 2 не уходит в конец списка.
+        store.addAlarm(AlarmItem(
+            id = 2, wakeHour = 6, wakeMinute = 30, leaveHour = 7, leaveMinute = 30, enabled = false,
+        ))
+        store.addAlarm(AlarmItem(
+            id = 3, wakeHour = 5, wakeMinute = 0, leaveHour = 7, leaveMinute = 30, enabled = true,
+        ))
+        showScreen()
+        fun topOf(tag: String): Float =
+            compose.onNodeWithTag(tag).fetchSemanticsNode()?.boundsInRoot?.top
+                ?: error("no bounds for $tag")
+        val top3 = topOf("alarm_card_3")
+        val top2 = topOf("alarm_card_2")
+        val top1 = topOf("alarm_card_1")
+        assertTrue("expected 3 above 2 above 1, got $top3/$top2/$top1", top3 < top2 && top2 < top1)
+    }
+
+    @Test
     fun `adding an alarm opens editor and returns to a two card list`() {
         showScreen()
         compose.onNodeWithTag("add_alarm").performClick()

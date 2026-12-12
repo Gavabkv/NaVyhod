@@ -23,6 +23,8 @@ settings.
   for alarm signals, departure reminders and late reminders: "It is now
   7 hours 5 minutes".
 * Weekdays: every day, weekdays, weekends or any custom set.
+* On the main screen alarms are automatically sorted by departure time
+  (ties broken by wake time); disabled alarms stay in place by time.
 * The alarm editor defines preparation time from wake-up to departure
   (40–150 minutes); you can set only the departure time — wake-up is
   calculated automatically.

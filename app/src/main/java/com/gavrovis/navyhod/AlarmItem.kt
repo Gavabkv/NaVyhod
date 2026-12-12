@@ -91,5 +91,17 @@ data class AlarmItem(
 
         fun newId(existing: List<AlarmItem>): Long =
             (existing.maxOfOrNull { it.id } ?: 0L) + 1L
+
+        /**
+         * Порядок на главном экране: по циферблатному времени выхода
+         * (00:00 → 23:59, независимо от текущего момента и включённости),
+         * при равенстве — по времени пробуждения. Сортировка стабильна:
+         * полностью равные будильники сохраняют исходный порядок.
+         */
+        fun sortedForMainScreen(alarms: List<AlarmItem>): List<AlarmItem> =
+            alarms.sortedWith(
+                compareBy<AlarmItem> { it.leaveHour * 60 + it.leaveMinute }
+                    .thenBy { it.wakeHour * 60 + it.wakeMinute },
+            )
     }
 }
