@@ -153,4 +153,13 @@
     <string name="logs_share_subject">“Time to Leave” app logs</string>
     <string name="logs_share_text">Alarm diagnostic logs. The archive may contain device details and your schedule.</string>
     <string name="logs_share_failed">Couldn’t open the log sharing screen</string>
+    <string name="update_title">Version %1$s is available</string>
+    <string name="update_message">Version %1$s is ready. Download and install the update?</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading_title">Downloading update</string>
+    <string name="update_downloading_percent">Downloaded %1$d%%</string>
+    <string name="update_install_permission">To install the downloaded update, allow installing apps from unknown sources for NaVyhod in the system settings.</string>
+    <string name="update_open_settings">Open settings</string>
+    <string name="update_error">Could not download the update. Check your connection and try again.</string>
 </resources>

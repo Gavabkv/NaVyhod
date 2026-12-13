@@ -152,4 +152,13 @@
     <string name="logs_share_subject">Registros de la app «Hora de salir»</string>
     <string name="logs_share_text">Registros de diagnóstico de la alarma. El archivo puede contener datos del dispositivo y tu horario.</string>
     <string name="logs_share_failed">No se pudo abrir el envío de registros</string>
+    <string name="update_title">Versión %1$s disponible</string>
+    <string name="update_message">La versión %1$s ya está lista. ¿Descargar e instalar la actualización?</string>
+    <string name="update_now">Actualizar</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_downloading_title">Descargando actualización</string>
+    <string name="update_downloading_percent">%1$d%% descargado</string>
+    <string name="update_install_permission">Para instalar la actualización descargada, permite la instalación desde orígenes desconocidos para NaVyhod en los ajustes del sistema.</string>
+    <string name="update_open_settings">Abrir ajustes</string>
+    <string name="update_error">No se pudo descargar la actualización. Comprueba tu conexión e inténtalo de nuevo.</string>
 </resources>

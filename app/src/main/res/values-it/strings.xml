@@ -152,4 +152,13 @@
     <string name="logs_share_subject">Registri dell’app «È ora di uscire»</string>
     <string name="logs_share_text">Registri di diagnostica della sveglia. L’archivio può contenere dati del dispositivo e il tuo orario.</string>
     <string name="logs_share_failed">Impossibile aprire l’invio dei registri</string>
+    <string name="update_title">Versione %1$s disponibile</string>
+    <string name="update_message">La versione %1$s è pronta. Scaricare e installare l\'aggiornamento?</string>
+    <string name="update_now">Aggiorna</string>
+    <string name="update_later">Più tardi</string>
+    <string name="update_downloading_title">Download aggiornamento in corso</string>
+    <string name="update_downloading_percent">%1$d%% scaricato</string>
+    <string name="update_install_permission">Per installare l\'aggiornamento scaricato, consenti l\'installazione da fonti sconosciute per NaVyhod nelle impostazioni di sistema.</string>
+    <string name="update_open_settings">Apri impostazioni</string>
+    <string name="update_error">Impossibile scaricare l\'aggiornamento. Controlla la connessione e riprova.</string>
 </resources>

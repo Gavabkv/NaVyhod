@@ -152,4 +152,13 @@
     <string name="logs_share_subject">App-Protokolle „Zeit zu gehen“</string>
     <string name="logs_share_text">Diagnoseprotokolle des Alarms. Das Archiv kann Geräteangaben und Ihren Zeitplan enthalten.</string>
     <string name="logs_share_failed">Freigabe der Protokolle konnte nicht geöffnet werden</string>
+    <string name="update_title">Version %1$s verfügbar</string>
+    <string name="update_message">Version %1$s ist bereit. Update herunterladen und installieren?</string>
+    <string name="update_now">Aktualisieren</string>
+    <string name="update_later">Später</string>
+    <string name="update_downloading_title">Update wird heruntergeladen</string>
+    <string name="update_downloading_percent">%1$d%% heruntergeladen</string>
+    <string name="update_install_permission">Um das heruntergeladene Update zu installieren, erlaube in den Systemeinstellungen die Installation aus unbekannten Quellen für NaVyhod.</string>
+    <string name="update_open_settings">Einstellungen öffnen</string>
+    <string name="update_error">Update konnte nicht heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
 </resources>

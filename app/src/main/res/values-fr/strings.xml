@@ -152,4 +152,13 @@
     <string name="logs_share_subject">Journaux de l’application « Départ »</string>
     <string name="logs_share_text">Journaux de diagnostic de l’alarme. L’archive peut contenir des informations sur l’appareil et votre horaire.</string>
     <string name="logs_share_failed">Impossible d’ouvrir l’envoi des journaux</string>
+    <string name="update_title">Version %1$s disponible</string>
+    <string name="update_message">La version %1$s est prête. Télécharger et installer la mise à jour ?</string>
+    <string name="update_now">Mettre à jour</string>
+    <string name="update_later">Plus tard</string>
+    <string name="update_downloading_title">Téléchargement de la mise à jour</string>
+    <string name="update_downloading_percent">%1$d %% téléchargé</string>
+    <string name="update_install_permission">Pour installer la mise à jour téléchargée, autorisez l\'installation depuis des sources inconnues pour NaVyhod dans les paramètres système.</string>
+    <string name="update_open_settings">Ouvrir les paramètres</string>
+    <string name="update_error">Impossible de télécharger la mise à jour. Vérifiez votre connexion et réessayez.</string>
 </resources>

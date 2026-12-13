@@ -154,4 +154,13 @@
     <string name="logs_share_subject">Логи приложения «На выход»</string>
     <string name="logs_share_text">Диагностические логи будильника. Архив может содержать сведения об устройстве и расписании.</string>
     <string name="logs_share_failed">Не удалось открыть отправку логов</string>
+    <string name="update_title">Доступна версия %1$s</string>
+    <string name="update_message">Версия %1$s уже готова. Скачать и установить обновление?</string>
+    <string name="update_now">Обновить</string>
+    <string name="update_later">Позже</string>
+    <string name="update_downloading_title">Загрузка обновления</string>
+    <string name="update_downloading_percent">Загружено %1$d%%</string>
+    <string name="update_install_permission">Чтобы установить загруженное обновление, разрешите в системных настройках установку приложений из неизвестных источников для приложения «На выход».</string>
+    <string name="update_open_settings">Открыть настройки</string>
+    <string name="update_error">Не удалось загрузить обновление. Проверьте подключение и попробуйте ещё раз.</string>
 </resources>

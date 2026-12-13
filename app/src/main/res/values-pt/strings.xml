@@ -152,4 +152,13 @@
     <string name="logs_share_subject">Registros do app «Hora de sair»</string>
     <string name="logs_share_text">Registros de diagnóstico do alarme. O arquivo pode conter dados do dispositivo e seu horário.</string>
     <string name="logs_share_failed">Não foi possível abrir o envio de registros</string>
+    <string name="update_title">Versão %1$s disponível</string>
+    <string name="update_message">A versão %1$s está pronta. Baixar e instalar a atualização?</string>
+    <string name="update_now">Atualizar</string>
+    <string name="update_later">Mais tarde</string>
+    <string name="update_downloading_title">Baixando atualização</string>
+    <string name="update_downloading_percent">%1$d%% baixado</string>
+    <string name="update_install_permission">Para instalar a atualização baixada, permita a instalação de fontes desconhecidas para o NaVyhod nas configurações do sistema.</string>
+    <string name="update_open_settings">Abrir configurações</string>
+    <string name="update_error">Não foi possível baixar a atualização. Verifique sua conexão e tente novamente.</string>
 </resources>

@@ -457,6 +457,13 @@ class SettingsStore(context: Context) {
         }.apply()
     }
 
+    /** Когда в последний раз проверяли обновления (0 — ещё ни разу). */
+    fun lastUpdateCheckAt(): Long = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+
+    fun markUpdateCheckedAt(atMillis: Long) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, atMillis).apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "alarm_settings"
         const val KEY_STORAGE_MIGRATED = "storage_migrated"
@@ -491,5 +498,6 @@ class SettingsStore(context: Context) {
         const val KEY_PERMISSION_ASKED = "permission_asked_"
         const val KEY_DARK_THEME = "dark_theme"
         const val KEY_LANGUAGE = "language_tag"
+        const val KEY_LAST_UPDATE_CHECK = "last_update_check_at"
     }
 }

@@ -25,6 +25,8 @@ settings.
 * Weekdays: every day, weekdays, weekends or any custom set.
 * On the main screen alarms are automatically sorted by departure time
   (ties broken by wake time); disabled alarms stay in place by time.
+* On launch (at most once a day) the app checks the latest GitHub release;
+  if it is newer, it offers to download the APK and open the installer.
 * The alarm editor defines preparation time from wake-up to departure
   (40–150 minutes); you can set only the departure time — wake-up is
   calculated automatically.
@@ -186,8 +188,12 @@ gradlew.bat bundleRelease
 Before publishing in Play Console you need declarations for restricted
 permissions (exact alarms, full-screen intent, battery optimization exemption,
 `mediaPlayback` foreground service type), a privacy policy and a filled
-Data safety form. The app needs no network: no data is collected or sent
-anywhere, logs are shared by the user manually.
+Data safety form. The network is only used to check for and download updates
+from GitHub Releases: at most once a day on launch the app requests the latest
+release and, with the user's confirmation, downloads the APK. No user data is
+collected or sent anywhere; logs are shared by the user manually. Note that
+downloading and installing an APK inside the app may conflict with Google
+Play policy for the Play-distributed build.
 
 ## Structure
 
@@ -207,6 +213,7 @@ app/src/main/java/com/gavrovis/navyhod/
 ├── AlarmRingingActivity.kt full-screen window over the lock screen
 ├── BootReceiver.kt         recovery after reboot/time change
 ├── AlarmLog.kt             local journal for diagnostics
+├── UpdateChecker.kt        update check and download from GitHub Releases
 ├── MainActivity.kt         entry point, one-time permission walk
 ├── NaVykhodApp.kt          Application
 └── ui/

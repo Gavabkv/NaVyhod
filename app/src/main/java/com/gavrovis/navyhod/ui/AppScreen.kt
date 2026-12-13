@@ -1,5 +1,8 @@
 package com.gavrovis.navyhod.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +62,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gavrovis.navyhod.AlarmItem
+import com.gavrovis.navyhod.AlarmLog
 import com.gavrovis.navyhod.AlarmScheduler
 import com.gavrovis.navyhod.R
 import com.gavrovis.navyhod.AlarmService
@@ -64,9 +70,14 @@ import com.gavrovis.navyhod.AlarmSettings
 import com.gavrovis.navyhod.SchedulePlanner
 import com.gavrovis.navyhod.SettingsStore
 import com.gavrovis.navyhod.StatusNotifier
+import com.gavrovis.navyhod.UpdateChecker
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.DayOfWeek
+
+private const val MAX_UPDATE_BODY_CHARS = 2000
 
 @Composable
 fun AppScreen(
@@ -92,6 +103,12 @@ fun AppScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var availableUpdate by remember { mutableStateOf<UpdateChecker.Release?>(null) }
+    var pendingUpdate by remember { mutableStateOf<UpdateChecker.Release?>(null) }
+    var showInstallPermissionDialog by remember { mutableStateOf(false) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var updateDownloadFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun reload() {
@@ -99,6 +116,64 @@ fun AppScreen(
         alarms = store.alarms()
         activeCycle = store.activeCycle()
         stoppedCycle = store.stoppedCycle()
+    }
+
+    fun canInstallUpdates(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    fun openInstallPermissionSettings() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun installDownloadedApk(file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+            .onFailure { updateDownloadFailed = true }
+    }
+
+    fun startUpdateDownload(release: UpdateChecker.Release) {
+        downloadingUpdate = true
+        downloadProgress = null
+        scope.launch {
+            try {
+                val file = UpdateChecker.downloadApk(context, release) { downloadProgress = it }
+                downloadingUpdate = false
+                installDownloadedApk(file)
+            } catch (error: Exception) {
+                downloadingUpdate = false
+                updateDownloadFailed = true
+                AlarmLog.failure("update_download_failed", error, "version" to release.version)
+            }
+        }
+    }
+
+    fun confirmUpdate() {
+        val release = availableUpdate ?: return
+        availableUpdate = null
+        if (canInstallUpdates()) {
+            startUpdateDownload(release)
+        } else {
+            pendingUpdate = release
+            showInstallPermissionDialog = true
+        }
+    }
+
+    suspend fun checkForUpdate() {
+        val now = System.currentTimeMillis()
+        if (now - store.lastUpdateCheckAt() < UpdateChecker.CHECK_INTERVAL_MS) return
+        // Отметка до запроса: офлайн и ошибки сети не должны спамить проверками.
+        store.markUpdateCheckedAt(now)
+        val latest = UpdateChecker.fetchLatestRelease() ?: return
+        if (UpdateChecker.isNewer(latest.version, UpdateChecker.currentVersion(context))) {
+            availableUpdate = latest
+        }
     }
 
     fun rescheduleAndNotify() {
@@ -174,11 +249,21 @@ fun AppScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 reload()
                 nowMillis = System.currentTimeMillis()
+                // Вернулись из системных настроек с разрешением на установку — докачиваем.
+                val pending = pendingUpdate
+                if (pending != null && canInstallUpdates()) {
+                    pendingUpdate = null
+                    startUpdateDownload(pending)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    LaunchedEffect(Unit) {
+        checkForUpdate()
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             delay(20_000)
@@ -281,6 +366,77 @@ fun AppScreen(
                 )
             }
         }
+    }
+
+    availableUpdate?.let { release ->
+        val fallbackText = stringResource(R.string.update_message, release.version)
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = { Text(stringResource(R.string.update_title, release.version)) },
+            text = { Text(release.body.ifBlank { fallbackText }.take(MAX_UPDATE_BODY_CHARS)) },
+            confirmButton = {
+                TextButton(onClick = ::confirmUpdate) { Text(stringResource(R.string.update_now)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdate = null }) {
+                    Text(stringResource(R.string.update_later))
+                }
+            },
+        )
+    }
+
+    if (showInstallPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showInstallPermissionDialog = false
+                pendingUpdate = null
+            },
+            text = { Text(stringResource(R.string.update_install_permission)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showInstallPermissionDialog = false
+                    openInstallPermissionSettings()
+                }) { Text(stringResource(R.string.update_open_settings)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showInstallPermissionDialog = false
+                    pendingUpdate = null
+                }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (downloadingUpdate) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.update_downloading_title)) },
+            text = {
+                Column {
+                    val progress = downloadProgress
+                    if (progress != null) {
+                        LinearProgressIndicator(progress = { progress })
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.update_downloading_percent, (progress * 100).toInt()))
+                    } else {
+                        CircularProgressIndicator()
+                    }
+                }
+            },
+            confirmButton = {},
+        )
+    }
+
+    if (updateDownloadFailed) {
+        AlertDialog(
+            onDismissRequest = { updateDownloadFailed = false },
+            text = { Text(stringResource(R.string.update_error)) },
+            confirmButton = {
+                TextButton(onClick = { updateDownloadFailed = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 }
 
