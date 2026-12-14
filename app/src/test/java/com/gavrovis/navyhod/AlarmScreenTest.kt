@@ -177,6 +177,18 @@ class AlarmScreenTest {
     }
 
     @Test
+    fun `movement watch toggle in settings persists`() {
+        showScreen()
+        compose.onNodeWithTag("tab_settings").performClick()
+        compose.onNodeWithTag("movement_watch").performScrollTo().assertIsOn()
+        compose.onNodeWithTag("movement_watch_seconds").performScrollTo().assertExists()
+        compose.onNodeWithTag("movement_watch").performClick()
+        compose.runOnIdle {
+            assertEquals(false, store.load().movementWatchEnabled)
+        }
+    }
+
+    @Test
     fun `adding an alarm opens editor and returns to a two card list`() {
         showScreen()
         compose.onNodeWithTag("add_alarm").performClick()

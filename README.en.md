@@ -27,6 +27,11 @@ settings.
   (ties broken by wake time); disabled alarms stay in place by time.
 * On launch (at most once a day) the app checks the latest GitHub release;
   if it is newer, it offers to download the APK and open the installer.
+* After you fully stop the signals ("Stop signals"), the app watches the
+  accelerometer for 10 minutes: if there was not enough movement in total
+  (configurable, 10–180 seconds, 60 by default), the alarm rings again and
+  the cycle resumes until departure time. Enough movement means you got up —
+  nothing else happens.
 * The alarm editor defines preparation time from wake-up to departure
   (40–150 minutes); you can set only the departure time — wake-up is
   calculated automatically.
@@ -208,7 +213,7 @@ app/src/main/java/com/gavrovis/navyhod/
 ├── StatusNotifier.kt       notification channels and states (ID 1001/1002)
 ├── AlarmScheduler.kt       exact alarms, +30 s retries, reminders
 ├── AlarmReceiver.kt        alarm intake → next signal / service
-├── AlarmService.kt         music, TTS, vibration, signal window, late alerts
+├── AlarmService.kt         music, TTS, vibration, signal window, late alerts, movement watch
 ├── VoiceSpeaker.kt         TextToSpeech wrapper
 ├── AlarmRingingActivity.kt full-screen window over the lock screen
 ├── BootReceiver.kt         recovery after reboot/time change
@@ -240,6 +245,10 @@ in `res/xml/locales_config.xml`.
   and "Screen turn-on" permissions, and that the "Alarm signal" channel is not
   muted. On Android 14+ these permissions are granted separately and can be
   revoked by the system or the user.
+* Movement watching sees the phone, not the person: if the phone stayed on
+  the nightstand or charger while you got up and left, the alarm will ring
+  again after 10 minutes. If that bothers you, lower the movement threshold
+  in settings or turn watching off.
 * The current time before a phrase is configured separately for signals,
   departure reminders and late reminders. The voice reminders themselves
   cannot be turned off.

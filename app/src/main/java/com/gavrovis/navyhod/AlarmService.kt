@@ -10,6 +10,10 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.PowerManager
@@ -29,6 +33,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalTime
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 class AlarmService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -49,6 +55,25 @@ class AlarmService : Service() {
     private var musicDucked = false
     private var testMode = false
     private var lastLateMinutes = 0
+    private var watchJob: Job? = null
+    private var sensorManager: SensorManager? = null
+    private var movementAccumulator: MovementAccumulator? = null
+    private var lastSensorTimestampNanos: Long = -1L
+    private val movementSensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val accumulator = movementAccumulator ?: return
+            val values = event.values
+            val magnitude = sqrt(values[0] * values[0] + values[1] * values[1] + values[2] * values[2])
+            val deltaMillis = if (lastSensorTimestampNanos < 0L) 0L
+            else (event.timestamp - lastSensorTimestampNanos) / 1_000_000L
+            lastSensorTimestampNanos = event.timestamp
+            if (accumulator.addSample(magnitude, deltaMillis)) {
+                onMovementDetected()
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
     private var sessionCycle: SettingsStore.ActiveCycle? = null
     private val announcingReminders = mutableSetOf<Int>()
 
@@ -82,14 +107,22 @@ class AlarmService : Service() {
             ACTION_STOP_ALL -> {
                 // Выключить расписание можно только после подтверждения на экране сигнала.
                 if (intent.getBooleanExtra(EXTRA_CONFIRMED_STOP, false)) {
-                    handleStopAlarm()
+                    handleStopAlarm(armWatch = true)
                 } else {
                     AlarmLog.event("stop_alarm_ignored", "reason" to "no_confirmation")
                 }
             }
             ACTION_REMIND_ONLY -> handleRemindersOnly()
+            ACTION_WATCH_TIMEOUT -> finishMovementWatchWindow()
             ACTION_DISABLE -> {
-                SettingsStore(this).clearActiveCycle()
+                val store = SettingsStore(this)
+                store.clearMovementWatch()
+                AlarmScheduler.cancelWatchTimeout(this)
+                stopMovementSensor()
+                movementAccumulator = null
+                watchJob?.cancel()
+                watchJob = null
+                store.clearActiveCycle()
                 finishSession(refresh = false)
             }
             ACTION_LATE -> handleLate(intent.getLongExtra(AlarmScheduler.EXTRA_CYCLE_LEAVE, 0L))
@@ -101,7 +134,9 @@ class AlarmService : Service() {
             ACTION_REFRESH, null -> resumeReminders()
             else -> stopSelf()
         }
-        return if (!testMode && (lateJob?.isActive == true || reminderStandbyActive())) {
+        return if (!testMode && (lateJob?.isActive == true || reminderStandbyActive() ||
+            watchJob?.isActive == true)
+        ) {
             START_STICKY
         } else {
             START_NOT_STICKY
@@ -122,6 +157,11 @@ class AlarmService : Service() {
                 if (leave > 0L) StatusNotifier.buildReminders(this, leave)
                 else StatusNotifier.buildStarting(this)
             }
+            ACTION_WATCH_TIMEOUT -> {
+                val leave = intent.getLongExtra(AlarmScheduler.EXTRA_CYCLE_LEAVE, 0L)
+                if (leave > 0L) StatusNotifier.buildMovementWatch(this, leave)
+                else StatusNotifier.buildStarting(this)
+            }
             ACTION_TRIGGER, ACTION_LATE, ACTION_REMIND_ONLY, null -> StatusNotifier.buildStarting(this)
             else -> return
         }
@@ -138,6 +178,7 @@ class AlarmService : Service() {
 
     override fun onDestroy() {
         AlarmLog.event("service_destroyed", "ringing" to isRinging)
+        stopMovementSensor()
         scope.cancel()
         releaseAll()
         shutdownVoice()
@@ -282,7 +323,11 @@ class AlarmService : Service() {
         stopSelf()
     }
 
-    private fun handleStopAlarm() {
+    /**
+     * [armWatch] — только для подтверждённой пользователем полной остановки:
+     * внутренние вызовы (истечение напоминаний) окно слежения не взводят.
+     */
+    private fun handleStopAlarm(armWatch: Boolean = false) {
         val store = SettingsStore(this)
         AlarmLog.event(
             "stop_alarm",
@@ -291,7 +336,25 @@ class AlarmService : Service() {
             "active" to store.activeCycle()?.let {
                 "leave=${AlarmLog.formatTime(it.leaveMillis)} remindersOnly=${it.remindersOnly}"
             },
+            "watching" to (store.movementWatch() != null),
         )
+        // Повторная остановка из уведомления слежения: человек явно отказывается
+        // от повторного звонка — окно закрываем и гасим сервис как обычно.
+        if (!testMode && armWatch && store.activeCycle() == null && store.movementWatch() != null) {
+            store.clearMovementWatch()
+            AlarmScheduler.cancelWatchTimeout(this)
+            stopMovementSensor()
+            movementAccumulator = null
+            watchJob?.cancel()
+            watchJob = null
+            AlarmLog.event("movement_watch_cancelled_by_stop")
+            finishSession(refresh = false)
+            val settings = store.load()
+            AlarmScheduler.reschedule(this, settings)
+            StatusNotifier.refresh(this, settings)
+            return
+        }
+        var stoppedCycle: SettingsStore.ActiveCycle? = null
         if (!testMode) {
             val cycle = store.activeCycle()
             if (cycle != null) {
@@ -299,12 +362,141 @@ class AlarmService : Service() {
                 // остаётся включённым: завтра он должен зазвонить снова.
                 store.markCycleStopped(cycle)
                 store.clearActiveCycle()
+                stoppedCycle = cycle
             }
         }
-        finishSession(refresh = false)
         val settings = store.load()
+        val cycleToWatch = stoppedCycle
+        if (armWatch && cycleToWatch != null && settings.movementWatchEnabled && !isCycleAlarmOff(cycleToWatch)) {
+            // Полная остановка: вместо завершения сервиса — 10 минут слежения
+            // за движением. Не хватило движения — цикл возобновится сигналом.
+            stopCurrentSignal()
+            releaseAll()
+            shutdownVoice()
+            isRinging = false
+            beginMovementWatch(cycleToWatch, settings)
+            return
+        }
+        finishSession(refresh = false)
         AlarmScheduler.reschedule(this, settings)
         StatusNotifier.refresh(this, settings)
+    }
+
+    private fun beginMovementWatch(cycle: SettingsStore.ActiveCycle, settings: AlarmSettings) {
+        val store = SettingsStore(this)
+        val deadline = System.currentTimeMillis() + WATCH_WINDOW_MS
+        val watch = SettingsStore.MovementWatch(
+            wakeMillis = cycle.wakeMillis,
+            leaveMillis = cycle.leaveMillis,
+            alarmId = cycle.alarmId,
+            deadlineMillis = deadline,
+        )
+        store.setMovementWatch(watch)
+        AlarmLog.event(
+            "movement_watch_start",
+            "wake" to AlarmLog.formatTime(cycle.wakeMillis),
+            "leave" to AlarmLog.formatTime(cycle.leaveMillis),
+            "deadline" to AlarmLog.formatTime(deadline),
+            "neededSec" to settings.movementWatchSeconds,
+        )
+        // Расписание следующего дня (остановленный цикл уже помечен) и
+        // страховочный будильник дедлайна — на случай убийства процесса.
+        AlarmScheduler.reschedule(this, settings)
+        AlarmScheduler.scheduleWatchTimeout(this, watch)
+        sessionCycle = cycle
+        startForegroundNow(StatusNotifier.buildMovementWatch(this, cycle.leaveMillis), ringing = false)
+        startMovementSensor(settings.movementWatchSeconds * 1_000L)
+        watchJob?.cancel()
+        watchJob = scope.launch {
+            delay(WATCH_WINDOW_MS)
+            finishMovementWatchWindow()
+        }
+    }
+
+    private fun startMovementSensor(requiredMillis: Long) {
+        stopMovementSensor()
+        movementAccumulator = MovementAccumulator(requiredMillis)
+        lastSensorTimestampNanos = -1L
+        val manager = getSystemService(SensorManager::class.java)
+        val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (manager == null || sensor == null) {
+            AlarmLog.event("movement_watch_no_sensor")
+            sensorManager = null
+            return
+        }
+        sensorManager = manager
+        manager.registerListener(movementSensorListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun stopMovementSensor() {
+        sensorManager?.unregisterListener(movementSensorListener)
+        sensorManager = null
+    }
+
+    private fun onMovementDetected() {
+        val store = SettingsStore(this)
+        if (store.movementWatch() == null) return
+        AlarmLog.event(
+            "movement_watch_up",
+            "accumulatedSec" to (movementAccumulator?.accumulatedMillis ?: 0L) / 1_000L,
+        )
+        store.clearMovementWatch()
+        AlarmScheduler.cancelWatchTimeout(this)
+        stopMovementSensor()
+        movementAccumulator = null
+        watchJob?.cancel()
+        watchJob = null
+        sessionCycle = null
+        stopForegroundNow()
+        StatusNotifier.refresh(this, store.load())
+        stopSelf()
+    }
+
+    /**
+     * Конец окна слежения (таймер сервиса или страховочный будильник): если
+     * движения набралось — человек встал, слежение гаснет; иначе цикл
+     * возобновляется немедленным сигналом, дальше — как обычно до выхода.
+     */
+    private fun finishMovementWatchWindow() {
+        val store = SettingsStore(this)
+        val watch = store.movementWatch()
+        if (watch == null) {
+            AlarmLog.event("movement_watch_elapsed", "reason" to "no_watch")
+            if (!isRinging && lateJob?.isActive != true) stopSelf()
+            return
+        }
+        val settings = store.load()
+        val moved = settings.movementWatchEnabled && movementAccumulator?.reached == true
+        val accumulated = movementAccumulator?.accumulatedMillis ?: 0L
+        AlarmLog.event(
+            "movement_watch_elapsed",
+            "moved" to moved,
+            "accumulatedSec" to accumulated / 1_000L,
+            "neededSec" to settings.movementWatchSeconds,
+            "leave" to AlarmLog.formatTime(watch.leaveMillis),
+        )
+        store.clearMovementWatch()
+        AlarmScheduler.cancelWatchTimeout(this)
+        stopMovementSensor()
+        movementAccumulator = null
+        watchJob?.cancel()
+        watchJob = null
+        if (moved) {
+            sessionCycle = null
+            stopForegroundNow()
+            StatusNotifier.refresh(this, settings)
+            stopSelf()
+            return
+        }
+        store.clearStoppedCycle()
+        sessionCycle = null
+        val now = System.currentTimeMillis()
+        val intent = Intent()
+            .putExtra(AlarmScheduler.EXTRA_TRIGGER_AT, now)
+            .putExtra(AlarmScheduler.EXTRA_CYCLE_WAKE, watch.wakeMillis)
+            .putExtra(AlarmScheduler.EXTRA_CYCLE_LEAVE, watch.leaveMillis)
+            .putExtra(AlarmScheduler.EXTRA_ALARM_ID, watch.alarmId)
+        startAlarm(intent)
     }
 
     private fun handleRemindersOnly() {
@@ -806,6 +998,7 @@ class AlarmService : Service() {
     companion object {
         private const val TAG = "AlarmService"
         private const val DEFAULT_WAKE_LOCK_MS = 10 * 60 * 1_000L
+        const val WATCH_WINDOW_MS: Long = 10 * 60 * 1_000L
         const val ACTION_TRIGGER = "com.gavrovis.navyhod.action.SERVICE_TRIGGER"
         const val ACTION_SILENCE = "com.gavrovis.navyhod.action.SILENCE"
         const val ACTION_STOP_ALL = "com.gavrovis.navyhod.action.STOP_ALL"
@@ -815,6 +1008,7 @@ class AlarmService : Service() {
         const val ACTION_REMIND_ONLY = "com.gavrovis.navyhod.action.REMIND_ONLY"
         private const val ACTION_REFRESH = "com.gavrovis.navyhod.action.REFRESH_REMINDERS"
         const val ACTION_RING_FINISHED = "com.gavrovis.navyhod.action.RING_FINISHED"
+        const val ACTION_WATCH_TIMEOUT = "com.gavrovis.navyhod.action.WATCH_TIMEOUT"
         const val EXTRA_CONFIRMED_STOP = "extra_confirmed_stop"
         private const val EXTRA_TEST = "extra_test"
         private const val SPEECH_DELAY_MS = 1_200L
@@ -848,6 +1042,14 @@ class AlarmService : Service() {
                 .setAction(ACTION_LATE).putExtra(AlarmScheduler.EXTRA_CYCLE_LEAVE, leaveMillis))
         }
 
+        fun startWatchTimeout(context: Context, watch: SettingsStore.MovementWatch) {
+            ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java)
+                .setAction(ACTION_WATCH_TIMEOUT)
+                .putExtra(AlarmScheduler.EXTRA_CYCLE_WAKE, watch.wakeMillis)
+                .putExtra(AlarmScheduler.EXTRA_CYCLE_LEAVE, watch.leaveMillis)
+                .putExtra(AlarmScheduler.EXTRA_ALARM_ID, watch.alarmId))
+        }
+
         fun refreshReminders(context: Context) {
             context.startService(Intent(context, AlarmService::class.java).setAction(ACTION_REFRESH))
         }
@@ -868,5 +1070,31 @@ class AlarmService : Service() {
         fun disable(context: Context) {
             context.startService(Intent(context, AlarmService::class.java).setAction(ACTION_DISABLE))
         }
+    }
+}
+
+/**
+ * Чистый счётчик «движения» по модулю ускорения: неподвижный телефон держит
+ * модуль около g, ходьба/подъём дают регулярные отклонения. В зачёт идёт
+ * только время между сэмплами (с потолком на длинных паузах), поэтому
+ * перевороты в кровати (короткие броски) почти не набирают норму.
+ */
+internal class MovementAccumulator(private val requiredMillis: Long) {
+    var accumulatedMillis: Long = 0L
+        private set
+
+    val reached: Boolean get() = accumulatedMillis >= requiredMillis
+
+    fun addSample(magnitude: Float, deltaMillis: Long): Boolean {
+        if (abs(magnitude - GRAVITY) > MOVEMENT_THRESHOLD) {
+            accumulatedMillis += deltaMillis.coerceIn(0L, MAX_SAMPLE_GAP_MS)
+        }
+        return reached
+    }
+
+    companion object {
+        const val GRAVITY = 9.81f
+        const val MOVEMENT_THRESHOLD = 1.5f
+        const val MAX_SAMPLE_GAP_MS = 1_000L
     }
 }

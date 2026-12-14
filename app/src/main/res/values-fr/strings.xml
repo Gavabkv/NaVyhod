@@ -161,4 +161,9 @@
     <string name="update_install_permission">Pour installer la mise à jour téléchargée, autorisez l\'installation depuis des sources inconnues pour NaVyhod dans les paramètres système.</string>
     <string name="update_open_settings">Ouvrir les paramètres</string>
     <string name="update_error">Impossible de télécharger la mise à jour. Vérifiez votre connexion et réessayez.</string>
+    <string name="settings_movement_watch">Vérifier que je me suis levé</string>
+    <string name="settings_movement_watch_hint">Après l\'arrêt des signaux, le téléphone surveille les mouvements pendant 10 minutes et sonne à nouveau s\'il y en a trop peu</string>
+    <string name="settings_movement_seconds">Mouvement nécessaire pour considérer comme levé</string>
+    <string name="notif_watch_title">Vérification du lever</string>
+    <string name="notif_watch_text">S\'il y a trop peu de mouvements en 10 minutes, l\'alarme sonnera de nouveau</string>
 </resources>

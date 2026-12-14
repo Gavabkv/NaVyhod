@@ -161,4 +161,9 @@
     <string name="update_install_permission">Um das heruntergeladene Update zu installieren, erlaube in den Systemeinstellungen die Installation aus unbekannten Quellen für NaVyhod.</string>
     <string name="update_open_settings">Einstellungen öffnen</string>
     <string name="update_error">Update konnte nicht heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="settings_movement_watch">Prüfen, ob ich aufgestanden bin</string>
+    <string name="settings_movement_watch_hint">Nach dem Stoppen der Signale beobachtet das Telefon 10 Minuten lang die Bewegung und klingelt erneut, wenn sie zu wenig ist</string>
+    <string name="settings_movement_seconds">Bewegung, die als Aufstehen zählt</string>
+    <string name="notif_watch_title">Prüfen, ob du aufgestanden bist</string>
+    <string name="notif_watch_text">Wenn es in 10 Minuten zu wenig Bewegung gibt, klingelt der Wecker erneut</string>
 </resources>

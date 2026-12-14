@@ -172,6 +172,28 @@ fun SettingsTab(
         }
         Spacer(Modifier.height(12.dp))
 
+        ScreenCard(stringResource(R.string.settings_movement_watch)) {
+            ToggleRow(
+                title = stringResource(R.string.settings_movement_watch),
+                subtitle = stringResource(R.string.settings_movement_watch_hint),
+                checked = settings.movementWatchEnabled,
+                tag = "movement_watch",
+                onCheckedChange = { onChange(settings.copy(movementWatchEnabled = it)) },
+            )
+            Spacer(Modifier.height(8.dp))
+            ValueSlider(
+                title = stringResource(R.string.settings_movement_seconds),
+                valueLabel = stringResource(R.string.seconds, settings.movementWatchSeconds),
+                value = settings.movementWatchSeconds,
+                range = 10..180,
+                step = 10,
+                enabled = settings.movementWatchEnabled,
+                tag = "movement_watch_seconds",
+                onChange = { onChange(settings.copy(movementWatchSeconds = it)) },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
         ScreenCard(stringResource(R.string.settings_notifications)) {
             ToggleRow(
                 title = stringResource(R.string.settings_pre_notify),

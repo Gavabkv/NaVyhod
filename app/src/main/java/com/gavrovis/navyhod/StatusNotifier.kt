@@ -150,6 +150,22 @@ object StatusNotifier {
             .build()
     }
 
+    /** Foreground-уведомление окна слежения за движением после остановки сигналов. */
+    fun buildMovementWatch(context: Context, leaveMillis: Long): Notification {
+        ensureChannels(context)
+        val localized = LocaleHelper.wrap(context)
+        val text = localized.getString(R.string.notif_watch_text)
+        return baseBuilder(context)
+            .setContentTitle(localized.getString(R.string.notif_watch_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(false)
+            .setOngoing(true)
+            .addAction(0, localized.getString(R.string.notif_stop), stopConfirmIntent(context,
+                SchedulePlanner.remainingMinutes(System.currentTimeMillis(), leaveMillis)))
+            .build()
+    }
+
     fun buildLate(context: Context, lateMinutes: Int, showWindow: Boolean = false): Notification {
         ensureChannels(context)
         val localized = LocaleHelper.wrap(context)

@@ -17,6 +17,7 @@ class AlarmReceiver : BroadcastReceiver() {
             AlarmScheduler.ACTION_TRIGGER, AlarmScheduler.ACTION_LATE -> handleTrigger(app, intent)
             AlarmScheduler.ACTION_DEPARTURE_REMINDER -> handleDepartureReminder(app, intent)
             AlarmScheduler.ACTION_PRE_NOTIFY -> handlePreNotify(app, intent)
+            AlarmScheduler.ACTION_WATCH_TIMEOUT -> handleWatchTimeout(app, intent)
             StatusNotifier.ACTION_PRE_NOTIFY_DISMISSED -> {
                 val cycle = intent.getLongExtra(StatusNotifier.EXTRA_CYCLE_WAKE, 0L)
                 if (cycle > 0L) SettingsStore(app).dismissPreNotify(cycle)
@@ -138,6 +139,31 @@ class AlarmReceiver : BroadcastReceiver() {
         runCatching { AlarmService.startDepartureReminder(app, leave, minutes, at) }
             .onFailure { AlarmLog.failure("departure_service_start_failed", it,
                 "minutes" to minutes, "leave" to AlarmLog.formatTime(leave)) }
+    }
+
+    private fun handleWatchTimeout(app: Context, intent: Intent) {
+        val store = SettingsStore(app)
+        val watch = store.movementWatch()
+        val wakeMillis = intent.getLongExtra(AlarmScheduler.EXTRA_CYCLE_WAKE, 0L)
+        val leaveMillis = intent.getLongExtra(AlarmScheduler.EXTRA_CYCLE_LEAVE, 0L)
+        val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, 0L)
+        if (watch == null || watch.wakeMillis != wakeMillis ||
+            watch.leaveMillis != leaveMillis || watch.alarmId != alarmId
+        ) {
+            AlarmLog.event(
+                "movement_watch_timeout_ignored",
+                "reason" to "no_or_stale_watch",
+                "hasWatch" to (watch != null),
+            )
+            return
+        }
+        AlarmLog.event(
+            "movement_watch_timeout",
+            "deadline" to AlarmLog.formatTime(watch.deadlineMillis),
+            "leave" to AlarmLog.formatTime(watch.leaveMillis),
+        )
+        runCatching { AlarmService.startWatchTimeout(app, watch) }
+            .onFailure { AlarmLog.failure("movement_watch_start_failed", it) }
     }
 
     private fun handlePreNotify(app: Context, intent: Intent) {

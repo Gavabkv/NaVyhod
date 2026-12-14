@@ -1377,4 +1377,99 @@ class AlarmLifecycleTest {
             .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 2)
         assertFalse(AlarmService.isRinging)
     }
+
+    @Test
+    fun `movement accumulator counts only deviations from gravity`() {
+        val accumulator = MovementAccumulator(requiredMillis = 2_000L)
+        repeat(100) { accumulator.addSample(MovementAccumulator.GRAVITY, 200L) }
+        assertEquals(0L, accumulator.accumulatedMillis)
+        assertFalse(accumulator.reached)
+        repeat(5) { accumulator.addSample(12.5f, 200L) }
+        assertEquals(1_000L, accumulator.accumulatedMillis)
+        assertFalse(accumulator.reached)
+        repeat(4) { assertFalse(accumulator.addSample(12.5f, 200L)) }
+        assertTrue(accumulator.addSample(12.5f, 200L))
+        assertTrue(accumulator.reached)
+    }
+
+    @Test
+    fun `movement accumulator caps long sensor gaps`() {
+        val accumulator = MovementAccumulator(requiredMillis = 60_000L)
+        accumulator.addSample(15f, 60_000L)
+        assertEquals(MovementAccumulator.MAX_SAMPLE_GAP_MS, accumulator.accumulatedMillis)
+        accumulator.addSample(15f, -500L)
+        assertEquals(MovementAccumulator.MAX_SAMPLE_GAP_MS, accumulator.accumulatedMillis)
+    }
+
+    @Test
+    fun `movement watch settings persist and clamp`() {
+        val store = SettingsStore(context)
+        store.save(settings().copy(movementWatchEnabled = false, movementWatchSeconds = 30))
+        assertFalse(store.load().movementWatchEnabled)
+        assertEquals(30, store.load().movementWatchSeconds)
+        store.save(settings().copy(movementWatchEnabled = true, movementWatchSeconds = 999))
+        assertTrue(store.load().movementWatchEnabled)
+        assertEquals(180, store.load().movementWatchSeconds)
+    }
+
+    private fun confirmedStop(alarm: AlarmService) {
+        alarm.onStartCommand(Intent(context, AlarmService::class.java)
+            .setAction(AlarmService.ACTION_STOP_ALL)
+            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 7)
+    }
+
+    private fun deliverWatchTimeout(alarm: AlarmService, watch: SettingsStore.MovementWatch) {
+        alarm.onStartCommand(Intent(context, AlarmService::class.java)
+            .setAction(AlarmService.ACTION_WATCH_TIMEOUT)
+            .putExtra(AlarmScheduler.EXTRA_CYCLE_WAKE, watch.wakeMillis)
+            .putExtra(AlarmScheduler.EXTRA_CYCLE_LEAVE, watch.leaveMillis)
+            .putExtra(AlarmScheduler.EXTRA_ALARM_ID, watch.alarmId), 0, 8)
+    }
+
+    @Test
+    fun `confirmed stop arms movement watch and its timeout resumes ringing`() {
+        val store = SettingsStore(context)
+        store.save(settings())
+        val alarm = service()
+        val leave = startBeforeDeparture(alarm, 90)
+        assertTrue(AlarmService.isRinging)
+        confirmedStop(alarm)
+        assertFalse(AlarmService.isRinging)
+        val watch = store.movementWatch()
+        assertTrue("watch must be armed after confirmed stop", watch != null)
+        assertEquals(leave, watch!!.leaveMillis)
+        assertTrue(watch.deadlineMillis > System.currentTimeMillis())
+        assertTrue(store.stoppedCycle() != null)
+        deliverWatchTimeout(alarm, watch)
+        assertTrue(AlarmService.isRinging)
+        assertNull(store.movementWatch())
+        assertNull(store.stoppedCycle())
+        val resumed = store.activeCycle()
+        assertEquals(leave, resumed?.leaveMillis)
+        assertFalse(resumed!!.remindersOnly)
+    }
+
+    @Test
+    fun `movement watch stays off when the setting is disabled`() {
+        val store = SettingsStore(context)
+        store.save(settings().copy(movementWatchEnabled = false))
+        val alarm = service()
+        startBeforeDeparture(alarm, 90)
+        confirmedStop(alarm)
+        assertFalse(AlarmService.isRinging)
+        assertNull(store.movementWatch())
+    }
+
+    @Test
+    fun `second stop from watch notification cancels the watch`() {
+        val store = SettingsStore(context)
+        store.save(settings())
+        val alarm = service()
+        startBeforeDeparture(alarm, 90)
+        confirmedStop(alarm)
+        assertTrue(store.movementWatch() != null)
+        confirmedStop(alarm)
+        assertNull(store.movementWatch())
+        assertFalse(AlarmService.isRinging)
+    }
 }

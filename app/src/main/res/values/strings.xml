@@ -162,4 +162,9 @@
     <string name="update_install_permission">To install the downloaded update, allow installing apps from unknown sources for NaVyhod in the system settings.</string>
     <string name="update_open_settings">Open settings</string>
     <string name="update_error">Could not download the update. Check your connection and try again.</string>
+    <string name="settings_movement_watch">Check that I got up</string>
+    <string name="settings_movement_watch_hint">After you stop the signals, the phone watches movement for 10 minutes and rings again if there is not enough of it</string>
+    <string name="settings_movement_seconds">Movement needed to count as up</string>
+    <string name="notif_watch_title">Checking that you are up</string>
+    <string name="notif_watch_text">If there is not enough movement in 10 minutes, the alarm will ring again</string>
 </resources>

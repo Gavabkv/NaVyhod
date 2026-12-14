@@ -160,4 +160,9 @@
     <string name="update_install_permission">ダウンロードしたアップデートをインストールするには、システム設定で NaVyhod の未知のソースからのインストールを許可してください。</string>
     <string name="update_open_settings">設定を開く</string>
     <string name="update_error">アップデートをダウンロードできませんでした。接続を確認して再試行してください。</string>
+    <string name="settings_movement_watch">起きたか確認する</string>
+    <string name="settings_movement_watch_hint">シグナルを停止した後、10分間動きを監視し、動きが少ないと再び鳴ります</string>
+    <string name="settings_movement_seconds">起きたとみなす動きの量</string>
+    <string name="notif_watch_title">起きたか確認中</string>
+    <string name="notif_watch_text">10分以内に動きが少ないと、アラームが再び鳴ります</string>
 </resources>

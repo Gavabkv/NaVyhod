@@ -38,6 +38,46 @@ class SettingsStore(context: Context) {
             if (appliesTo(id)) maxOf(fromMillis, leaveMillis) else fromMillis
     }
 
+    /**
+     * Окно слежения за движением после полной остановки цикла: если за
+     * [deadlineMillis] движения не хватит, цикл возобновляется сигналом.
+     */
+    data class MovementWatch(
+        val wakeMillis: Long,
+        val leaveMillis: Long,
+        val alarmId: Long,
+        val deadlineMillis: Long,
+    )
+
+    fun movementWatch(): MovementWatch? {
+        val deadline = prefs.getLong(KEY_WATCH_DEADLINE, 0L)
+        if (deadline <= 0L) return null
+        return MovementWatch(
+            wakeMillis = prefs.getLong(KEY_WATCH_WAKE, 0L),
+            leaveMillis = prefs.getLong(KEY_WATCH_LEAVE, 0L),
+            alarmId = prefs.getLong(KEY_WATCH_ALARM_ID, 0L),
+            deadlineMillis = deadline,
+        )
+    }
+
+    fun setMovementWatch(watch: MovementWatch) {
+        prefs.edit()
+            .putLong(KEY_WATCH_WAKE, watch.wakeMillis)
+            .putLong(KEY_WATCH_LEAVE, watch.leaveMillis)
+            .putLong(KEY_WATCH_ALARM_ID, watch.alarmId)
+            .putLong(KEY_WATCH_DEADLINE, watch.deadlineMillis)
+            .apply()
+    }
+
+    fun clearMovementWatch() {
+        prefs.edit()
+            .remove(KEY_WATCH_WAKE)
+            .remove(KEY_WATCH_LEAVE)
+            .remove(KEY_WATCH_ALARM_ID)
+            .remove(KEY_WATCH_DEADLINE)
+            .apply()
+    }
+
     private val prefs: SharedPreferences
 
     init {
@@ -88,6 +128,8 @@ class SettingsStore(context: Context) {
             announceTimeOnLate = prefs.getBoolean(KEY_ANNOUNCE_LATE, legacyTime),
             ttsLeadMinutes = prefs.getInt(KEY_TTS_LEAD, 30),
             ringSeconds = prefs.getInt(KEY_RING_SECONDS, 40).coerceIn(20, 60),
+            movementWatchEnabled = prefs.getBoolean(KEY_MOVEMENT_WATCH_ENABLED, true),
+            movementWatchSeconds = prefs.getInt(KEY_MOVEMENT_WATCH_SECONDS, 60).coerceIn(10, 180),
             preNotifyEnabled = prefs.getBoolean(KEY_PRE_NOTIFY, true),
             enabled = alarms.any { it.enabled },
             preparationMinutes = focus?.preparationMinutes ?: 90,
@@ -154,6 +196,8 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_ANNOUNCE_LATE, settings.announceTimeOnLate)
             .putInt(KEY_TTS_LEAD, settings.ttsLeadMinutes)
             .putInt(KEY_RING_SECONDS, settings.ringSeconds.coerceIn(20, 60))
+            .putBoolean(KEY_MOVEMENT_WATCH_ENABLED, settings.movementWatchEnabled)
+            .putInt(KEY_MOVEMENT_WATCH_SECONDS, settings.movementWatchSeconds.coerceIn(10, 180))
             .putBoolean(KEY_PRE_NOTIFY, settings.preNotifyEnabled)
             .putBoolean(KEY_ENABLED, settings.enabled)
             .putInt(KEY_PREPARATION, settings.preparationMinutes.coerceIn(40, 150))
@@ -499,5 +543,11 @@ class SettingsStore(context: Context) {
         const val KEY_DARK_THEME = "dark_theme"
         const val KEY_LANGUAGE = "language_tag"
         const val KEY_LAST_UPDATE_CHECK = "last_update_check_at"
+        const val KEY_MOVEMENT_WATCH_ENABLED = "movement_watch_enabled"
+        const val KEY_MOVEMENT_WATCH_SECONDS = "movement_watch_seconds"
+        const val KEY_WATCH_WAKE = "watch_wake"
+        const val KEY_WATCH_LEAVE = "watch_leave"
+        const val KEY_WATCH_ALARM_ID = "watch_alarm_id"
+        const val KEY_WATCH_DEADLINE = "watch_deadline"
     }
 }

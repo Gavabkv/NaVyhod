@@ -28,6 +28,10 @@ data class AlarmSettings(
     val announceTimeOnLate: Boolean = true,
     val ttsLeadMinutes: Int = 30,
     val ringSeconds: Int = 40,
+    /** После полной остановки сигналов 10 минут следить, что человек встал. */
+    val movementWatchEnabled: Boolean = true,
+    /** Сколько суммарно секунд движения нужно, чтобы считать, что встал. */
+    val movementWatchSeconds: Int = 60,
     val preNotifyEnabled: Boolean = true,
     val enabled: Boolean = false,
     val preparationMinutes: Int = 90,

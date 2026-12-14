@@ -163,4 +163,9 @@
     <string name="update_install_permission">Чтобы установить загруженное обновление, разрешите в системных настройках установку приложений из неизвестных источников для приложения «На выход».</string>
     <string name="update_open_settings">Открыть настройки</string>
     <string name="update_error">Не удалось загрузить обновление. Проверьте подключение и попробуйте ещё раз.</string>
+    <string name="settings_movement_watch">Следить, что встал</string>
+    <string name="settings_movement_watch_hint">После остановки сигналов телефон 10 минут следит за движением — если его мало, будильник прозвонит снова</string>
+    <string name="settings_movement_seconds">Нужно движения, чтобы считать подъёмом</string>
+    <string name="notif_watch_title">Проверяем, что вы встали</string>
+    <string name="notif_watch_text">Если за 10 минут движения будет мало, будильник прозвонит снова</string>
 </resources>

@@ -161,4 +161,9 @@
     <string name="update_install_permission">Per installare l\'aggiornamento scaricato, consenti l\'installazione da fonti sconosciute per NaVyhod nelle impostazioni di sistema.</string>
     <string name="update_open_settings">Apri impostazioni</string>
     <string name="update_error">Impossibile scaricare l\'aggiornamento. Controlla la connessione e riprova.</string>
+    <string name="settings_movement_watch">Verifica che mi sono alzato</string>
+    <string name="settings_movement_watch_hint">Dopo l\'arresto dei segnali, il telefono monitora il movimento per 10 minuti e suona di nuovo se ce n\'è poco</string>
+    <string name="settings_movement_seconds">Movimento necessario per considerarsi alzato</string>
+    <string name="notif_watch_title">Controllo del risveglio</string>
+    <string name="notif_watch_text">Se in 10 minuti c\'è poco movimento, la sveglia suonerà di nuovo</string>
 </resources>

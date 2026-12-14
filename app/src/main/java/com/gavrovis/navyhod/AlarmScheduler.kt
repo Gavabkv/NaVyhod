@@ -12,6 +12,7 @@ object AlarmScheduler {
     const val ACTION_PRE_NOTIFY = "com.gavrovis.navyhod.action.PRE_NOTIFY"
     const val ACTION_LATE = "com.gavrovis.navyhod.action.LATE"
     const val ACTION_DEPARTURE_REMINDER = "com.gavrovis.navyhod.action.DEPARTURE_REMINDER"
+    const val ACTION_WATCH_TIMEOUT = "com.gavrovis.navyhod.action.WATCH_TIMEOUT"
     const val EXTRA_REMINDER_MINUTES = "extra_reminder_minutes"
     const val EXTRA_REMINDER_RETRY = "extra_reminder_retry"
     const val EXTRA_TRIGGER_RETRY = "extra_trigger_retry"
@@ -27,6 +28,7 @@ object AlarmScheduler {
     private const val RC_LATE = 100
     private const val RC_DEPARTURE_REMINDER_BASE = 110
     private const val RC_DEPARTURE_RETRY_BASE = 120
+    private const val RC_WATCH_TIMEOUT = 300
     private val DEPARTURE_REMINDER_MINUTES = listOf(20, 15, 10, 5, 0)
     /** Страховочный повтор: если процесс убит ровно в момент сигнала. */
     private const val DEPARTURE_RETRY_DELAY_MS = 30_000L
@@ -227,6 +229,33 @@ object AlarmScheduler {
             SchedulePlanner.ScheduledTrigger(atMillis, cycle.wakeMillis, cycle.leaveMillis), ACTION_LATE)
     }
 
+    /**
+     * Страховочный системный будильник на конец окна слежения за движением:
+     * если процесс убьют во время окна, сервис перезапустится по нему.
+     */
+    fun scheduleWatchTimeout(context: Context, watch: SettingsStore.MovementWatch) {
+        scheduleAt(
+            context,
+            SchedulePlanner.ScheduledTrigger(
+                atMillis = watch.deadlineMillis,
+                cycleWakeMillis = watch.wakeMillis,
+                cycleLeaveMillis = watch.leaveMillis,
+                alarmId = watch.alarmId,
+            ),
+            ACTION_WATCH_TIMEOUT,
+        )
+        AlarmLog.event(
+            "movement_watch_armed",
+            "deadline" to AlarmLog.formatTime(watch.deadlineMillis),
+            "leave" to AlarmLog.formatTime(watch.leaveMillis),
+        )
+    }
+
+    fun cancelWatchTimeout(context: Context) {
+        context.getSystemService(AlarmManager::class.java)
+            .cancel(triggerIntent(context, ACTION_WATCH_TIMEOUT))
+    }
+
     fun cancelDepartureReminders(context: Context) {
         DEPARTURE_REMINDER_MINUTES.forEach { minutes ->
             context.getSystemService(AlarmManager::class.java).cancel(
@@ -365,6 +394,7 @@ object AlarmScheduler {
             context,
             when {
                 action == ACTION_LATE -> RC_LATE
+                action == ACTION_WATCH_TIMEOUT -> RC_WATCH_TIMEOUT
                 retry -> RC_TRIGGER_RETRY_BASE + id
                 else -> RC_TRIGGER_BASE + id
             },

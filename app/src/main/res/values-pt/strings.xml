@@ -161,4 +161,9 @@
     <string name="update_install_permission">Para instalar a atualização baixada, permita a instalação de fontes desconhecidas para o NaVyhod nas configurações do sistema.</string>
     <string name="update_open_settings">Abrir configurações</string>
     <string name="update_error">Não foi possível baixar a atualização. Verifique sua conexão e tente novamente.</string>
+    <string name="settings_movement_watch">Verificar se me levantei</string>
+    <string name="settings_movement_watch_hint">Depois de parar os sinais, o telefone monitora o movimento por 10 minutos e toca novamente se houver pouco</string>
+    <string name="settings_movement_seconds">Movimento necessário para contar como levantado</string>
+    <string name="notif_watch_title">Verificando se você se levantou</string>
+    <string name="notif_watch_text">Se houver pouco movimento em 10 minutos, o alarme tocará novamente</string>
 </resources>

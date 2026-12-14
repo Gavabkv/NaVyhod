@@ -33,6 +33,11 @@ class BootReceiver : BroadcastReceiver() {
                 )
                 if (settings.enabled) {
                     AlarmScheduler.reschedule(app, settings)
+                    // Системные будильники теряются при перезагрузке: окно слежения
+                    // за движением (если шло) ставим заново на сохранённый дедлайн.
+                    SettingsStore(app).movementWatch()?.let { watch ->
+                        AlarmScheduler.scheduleWatchTimeout(app, watch)
+                    }
                 }
                 StatusNotifier.refresh(app, settings)
             }
