@@ -1429,7 +1429,17 @@ class AlarmLifecycleTest {
     @Test
     fun `confirmed stop arms movement watch and its timeout resumes ringing`() {
         val store = SettingsStore(context)
-        store.save(settings())
+        // Сохранённый будильник выравниваем под синтетический цикл теста,
+        // иначе планировщик после возобновления ставит сигнал на завтра.
+        val base = System.currentTimeMillis()
+        val wakeTime = java.time.Instant.ofEpochMilli(base - 3_600_000L)
+            .atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        val leaveTime = java.time.Instant.ofEpochMilli(base + 90 * 60_000L)
+            .atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        store.save(settings().copy(
+            wakeHour = wakeTime.hour, wakeMinute = wakeTime.minute,
+            leaveHour = leaveTime.hour, leaveMinute = leaveTime.minute,
+        ))
         val alarm = service()
         val leave = startBeforeDeparture(alarm, 90)
         assertTrue(AlarmService.isRinging)
@@ -1447,6 +1457,20 @@ class AlarmLifecycleTest {
         val resumed = store.activeCycle()
         assertEquals(leave, resumed?.leaveMillis)
         assertFalse(resumed!!.remindersOnly)
+        // Цикл после пробуждения обязан жить дальше: следующий интервальный
+        // сигнал запланирован (пробуждение+65 мин = выход-85 мин при интервале 5).
+        val nextTriggers = shadowOf(context.getSystemService(AlarmManager::class.java))
+            .scheduledAlarms
+            .mapNotNull { shadowOf(it.operation).savedIntent }
+            .filter {
+                it.action == AlarmScheduler.ACTION_TRIGGER &&
+                    !it.getBooleanExtra(AlarmScheduler.EXTRA_TRIGGER_RETRY, false)
+            }
+            .map { it.getLongExtra(AlarmScheduler.EXTRA_TRIGGER_AT, 0L) }
+        assertTrue(
+            "expected next trigger near leave-85min in $nextTriggers",
+            nextTriggers.any { it in (leave - 85 * 60_000L - 120_000L)..(leave - 85 * 60_000L + 120_000L) },
+        )
     }
 
     @Test

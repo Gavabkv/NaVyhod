@@ -490,6 +490,10 @@ class AlarmService : Service() {
         }
         store.clearStoppedCycle()
         sessionCycle = null
+        // Как в обычном пути через AlarmReceiver: сначала перепланиховать
+        // следующий сигнал цикла, иначе после этого звонка расписание пусто
+        // (в охране окна стоял только завтрашний сигнал и WATCH_TIMEOUT).
+        AlarmScheduler.reschedule(this, settings)
         val now = System.currentTimeMillis()
         val intent = Intent()
             .putExtra(AlarmScheduler.EXTRA_TRIGGER_AT, now)
