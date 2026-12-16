@@ -31,7 +31,7 @@ data class AlarmSettings(
     /** После полной остановки сигналов 10 минут следить, что человек встал. */
     val movementWatchEnabled: Boolean = true,
     /** Сколько суммарно секунд движения нужно, чтобы считать, что встал. */
-    val movementWatchSeconds: Int = 60,
+    val movementWatchSeconds: Int = 10,
     val preNotifyEnabled: Boolean = true,
     val enabled: Boolean = false,
     val preparationMinutes: Int = 90,

@@ -26,10 +26,12 @@ settings.
 * On the main screen alarms are automatically sorted by departure time
   (ties broken by wake time); disabled alarms stay in place by time.
 * On launch (at most once a day) the app checks the latest GitHub release;
-  if it is newer, it offers to download the APK and open the installer.
+  if the first or second version component grew, it offers to download the
+  APK and open the installer. Releases differing only in the third component
+  are not offered automatically.
 * After you fully stop the signals ("Stop signals"), the app watches the
   accelerometer for 10 minutes: if there was not enough movement in total
-  (configurable, 10–180 seconds, 60 by default), the alarm rings again and
+  (configurable, 5–60 seconds, 10 by default), the alarm rings again and
   the cycle resumes until departure time. Enough movement means you got up —
   nothing else happens.
 * The alarm editor defines preparation time from wake-up to departure

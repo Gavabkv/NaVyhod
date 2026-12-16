@@ -129,7 +129,7 @@ class SettingsStore(context: Context) {
             ttsLeadMinutes = prefs.getInt(KEY_TTS_LEAD, 30),
             ringSeconds = prefs.getInt(KEY_RING_SECONDS, 40).coerceIn(20, 60),
             movementWatchEnabled = prefs.getBoolean(KEY_MOVEMENT_WATCH_ENABLED, true),
-            movementWatchSeconds = prefs.getInt(KEY_MOVEMENT_WATCH_SECONDS, 60).coerceIn(10, 180),
+            movementWatchSeconds = prefs.getInt(KEY_MOVEMENT_WATCH_SECONDS, 10).coerceIn(5, 60),
             preNotifyEnabled = prefs.getBoolean(KEY_PRE_NOTIFY, true),
             enabled = alarms.any { it.enabled },
             preparationMinutes = focus?.preparationMinutes ?: 90,
@@ -197,7 +197,7 @@ class SettingsStore(context: Context) {
             .putInt(KEY_TTS_LEAD, settings.ttsLeadMinutes)
             .putInt(KEY_RING_SECONDS, settings.ringSeconds.coerceIn(20, 60))
             .putBoolean(KEY_MOVEMENT_WATCH_ENABLED, settings.movementWatchEnabled)
-            .putInt(KEY_MOVEMENT_WATCH_SECONDS, settings.movementWatchSeconds.coerceIn(10, 180))
+            .putInt(KEY_MOVEMENT_WATCH_SECONDS, settings.movementWatchSeconds.coerceIn(5, 60))
             .putBoolean(KEY_PRE_NOTIFY, settings.preNotifyEnabled)
             .putBoolean(KEY_ENABLED, settings.enabled)
             .putInt(KEY_PREPARATION, settings.preparationMinutes.coerceIn(40, 150))

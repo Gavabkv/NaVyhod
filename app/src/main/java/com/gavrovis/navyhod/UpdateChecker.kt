@@ -49,7 +49,19 @@ object UpdateChecker {
         return 0
     }
 
-    fun isNewer(remote: String, current: String): Boolean = compareVersions(remote, current) > 0
+    /**
+     * Автообновление предлагается только при росте старшей или средней
+     * компоненты версии (X.Y.Z): выпуск, отличающийся лишь третьей
+     * компонентой (например, 1.2.1 → 1.2.2), автоматически не предлагается.
+     */
+    fun isNewer(remote: String, current: String): Boolean {
+        val remoteParts = normalize(remote)
+        val currentParts = normalize(current)
+        val remoteMajor = remoteParts.getOrElse(0) { 0 }
+        val currentMajor = currentParts.getOrElse(0) { 0 }
+        if (remoteMajor != currentMajor) return remoteMajor > currentMajor
+        return remoteParts.getOrElse(1) { 0 } > currentParts.getOrElse(1) { 0 }
+    }
 
     private fun normalize(version: String): List<Int> =
         version.trim().removePrefix("v").removePrefix("V")

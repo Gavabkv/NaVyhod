@@ -9,9 +9,17 @@ import org.junit.Test
 class UpdateCheckerTest {
 
     @Test
-    fun `newer patch version is an update`() {
-        assertTrue(UpdateChecker.isNewer("1.1.1", "1.1"))
-        assertTrue(UpdateChecker.isNewer("v1.1.1", "1.1.0"))
+    fun `patch-only difference is not an update`() {
+        assertFalse(UpdateChecker.isNewer("1.1.1", "1.1"))
+        assertFalse(UpdateChecker.isNewer("v1.2.2", "1.2.1"))
+        assertFalse(UpdateChecker.isNewer("1.2.9", "1.2.0"))
+    }
+
+    @Test
+    fun `newer minor or major version is an update`() {
+        assertTrue(UpdateChecker.isNewer("1.3.0", "1.2.9"))
+        assertTrue(UpdateChecker.isNewer("1.3", "1.2.9"))
+        assertTrue(UpdateChecker.isNewer("2.0.0", "1.9.9"))
     }
 
     @Test
@@ -19,13 +27,15 @@ class UpdateCheckerTest {
         assertFalse(UpdateChecker.isNewer("1.1", "1.1"))
         assertFalse(UpdateChecker.isNewer("v1.1", "1.1.0"))
         assertFalse(UpdateChecker.isNewer("1.1", "1.1.1"))
+        assertFalse(UpdateChecker.isNewer("1.2.9", "1.3.0"))
+        assertFalse(UpdateChecker.isNewer("1.9.9", "2.0.0"))
     }
 
     @Test
     fun `segments compare numerically not lexicographically`() {
         assertTrue(UpdateChecker.isNewer("1.10", "1.9"))
-        assertTrue(UpdateChecker.isNewer("2.0", "1.9.9"))
         assertEquals(0, UpdateChecker.compareVersions("1.1", "1.1.0"))
+        assertTrue(UpdateChecker.compareVersions("1.1.1", "1.1") > 0)
     }
 
     @Test

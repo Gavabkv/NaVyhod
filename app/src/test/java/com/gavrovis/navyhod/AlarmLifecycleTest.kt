@@ -1409,7 +1409,7 @@ class AlarmLifecycleTest {
         assertEquals(30, store.load().movementWatchSeconds)
         store.save(settings().copy(movementWatchEnabled = true, movementWatchSeconds = 999))
         assertTrue(store.load().movementWatchEnabled)
-        assertEquals(180, store.load().movementWatchSeconds)
+        assertEquals(60, store.load().movementWatchSeconds)
     }
 
     private fun confirmedStop(alarm: AlarmService) {
