@@ -37,6 +37,11 @@ object UpdateChecker {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "0.0.0"
 
+    fun currentVersionCode(context: Context): Int =
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+        }.getOrDefault(0)
+
     /** Сравнение версий вида 1.1.1 / v1.2: по числовым сегментам, недостающие — нули. */
     fun compareVersions(remote: String, current: String): Int {
         val left = normalize(remote)

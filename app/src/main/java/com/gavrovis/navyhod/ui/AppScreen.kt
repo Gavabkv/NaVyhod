@@ -165,13 +165,28 @@ fun AppScreen(
         }
     }
 
+    /** Проверка при открытии: не чаще раза в сутки, отметка — только после успешной проверки. */
     suspend fun checkForUpdate() {
         val now = System.currentTimeMillis()
-        if (now - store.lastUpdateCheckAt() < UpdateChecker.CHECK_INTERVAL_MS) return
-        // Отметка до запроса: офлайн и ошибки сети не должны спамить проверками.
+        if (now - store.lastUpdateCheckAt() < UpdateChecker.CHECK_INTERVAL_MS) {
+            AlarmLog.event("update_check_skipped_interval")
+            return
+        }
+        val latest = UpdateChecker.fetchLatestRelease()
+        if (latest == null) {
+            // Сеть/ошибка: не ставим отметку, чтобы следующий запуск повторил проверку.
+            AlarmLog.event("update_check_failed")
+            return
+        }
         store.markUpdateCheckedAt(now)
-        val latest = UpdateChecker.fetchLatestRelease() ?: return
-        if (UpdateChecker.isNewer(latest.version, UpdateChecker.currentVersion(context))) {
+        val current = UpdateChecker.currentVersion(context)
+        AlarmLog.event(
+            "update_check_done",
+            "current" to current,
+            "latest" to latest.version,
+            "isNewer" to UpdateChecker.isNewer(latest.version, current),
+        )
+        if (UpdateChecker.isNewer(latest.version, current)) {
             availableUpdate = latest
         }
     }
@@ -363,6 +378,17 @@ fun AppScreen(
                     onRequestRingChannel = onRequestRingChannel,
                     onRequestDndAccess = onRequestDndAccess,
                     onExportLogs = onExportLogs,
+                    onManualUpdateCheck = {
+                        scope.launch {
+                            val latest = UpdateChecker.fetchLatestRelease()
+                            store.markUpdateCheckedAt(System.currentTimeMillis())
+                            if (latest != null &&
+                                UpdateChecker.isNewer(latest.version, UpdateChecker.currentVersion(context))
+                            ) {
+                                availableUpdate = latest
+                            }
+                        }
+                    },
                 )
             }
         }

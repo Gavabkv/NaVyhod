@@ -428,6 +428,14 @@ class AlarmScreenTest {
     }
 
     @Test
+    fun `version card shows installed version and manual check button`() {
+        showScreen()
+        compose.onNodeWithTag("tab_settings").performClick()
+        compose.onNodeWithTag("app_version").performScrollTo().assertExists()
+        compose.onNodeWithTag("update_check_button").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
     fun `settings github link opens the repository`() {
         showScreen()
         compose.onNodeWithTag("tab_settings").performClick()

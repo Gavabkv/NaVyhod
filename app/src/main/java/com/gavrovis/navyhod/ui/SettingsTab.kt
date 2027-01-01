@@ -44,10 +44,14 @@ import com.gavrovis.navyhod.AlarmScheduler
 import com.gavrovis.navyhod.AlarmSettings
 import com.gavrovis.navyhod.LocaleHelper
 import com.gavrovis.navyhod.MainActivity
+import com.gavrovis.navyhod.AlarmLog
 import com.gavrovis.navyhod.R
 import com.gavrovis.navyhod.SchedulePlanner
 import com.gavrovis.navyhod.SettingsStore
 import com.gavrovis.navyhod.StatusNotifier
+import com.gavrovis.navyhod.UpdateChecker
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 @Composable
 fun SettingsTab(
@@ -69,6 +73,7 @@ fun SettingsTab(
     onRequestRingChannel: () -> Unit,
     onRequestDndAccess: () -> Unit,
     onExportLogs: () -> Unit,
+    onManualUpdateCheck: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val exactAllowed = remember(nowMillis) { AlarmScheduler.canScheduleExact(context) }
@@ -321,7 +326,79 @@ fun SettingsTab(
         Spacer(Modifier.height(12.dp))
 
         GitHubCard()
+        Spacer(Modifier.height(12.dp))
+
+        VersionCard(onManualUpdateCheck)
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun VersionCard(onManualUpdateCheck: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var updateMessage by remember { mutableStateOf<String?>(null) }
+    val versionName = remember { UpdateChecker.currentVersion(context) }
+    val versionCode = remember { UpdateChecker.currentVersionCode(context) }
+    val failedText = stringResource(R.string.settings_update_failed)
+    val latestText = stringResource(R.string.settings_update_latest)
+    ScreenCard(stringResource(R.string.settings_version)) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.settings_version),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                stringResource(R.string.settings_version_name, versionName, versionCode),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("app_version"),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                checking = true
+                updateMessage = null
+                scope.launch {
+                    val latest = UpdateChecker.fetchLatestRelease()
+                    checking = false
+                    if (latest == null) {
+                        updateMessage = failedText
+                        AlarmLog.event("update_manual_check_failed")
+                    } else if (UpdateChecker.isNewer(latest.version, versionName)) {
+                        AlarmLog.event("update_manual_check_found", "version" to latest.version)
+                        onManualUpdateCheck()
+                    } else if (UpdateChecker.compareVersions(latest.version, versionName) > 0) {
+                        // Релиз новее, но отличается только третьей компонентой —
+                        // автообновление его не предлагает (см. UpdateChecker.isNewer).
+                        updateMessage = latestText
+                        AlarmLog.event("update_manual_check_patch_only", "version" to latest.version)
+                    } else {
+                        updateMessage = latestText
+                        AlarmLog.event("update_manual_check_latest", "version" to latest.version)
+                    }
+                }
+            },
+            enabled = !checking,
+            modifier = Modifier.fillMaxWidth().testTag("update_check_button"),
+        ) {
+            Text(stringResource(R.string.settings_update_check))
+        }
+        updateMessage?.let { message ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("update_check_message"),
+            )
+        }
     }
 }
 

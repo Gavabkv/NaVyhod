@@ -25,10 +25,12 @@ settings.
 * Weekdays: every day, weekdays, weekends or any custom set.
 * On the main screen alarms are automatically sorted by departure time
   (ties broken by wake time); disabled alarms stay in place by time.
-* On launch (at most once a day) the app checks the latest GitHub release;
-  if the first or second version component grew, it offers to download the
-  APK and open the installer. Releases differing only in the third component
-  are not offered automatically.
+* On launch (at most once a day after a successful check) the app checks the
+  latest GitHub release; if the first or second version component grew, it
+  offers to download the APK and open the installer. Releases differing only
+  in the third component are not offered automatically. A "Version" card at
+  the bottom of settings shows the installed version and a manual update
+  check button (resets the daily interval).
 * "Stop music, but remind me to leave" and "Stop the signals" no longer ask
   "Are you sure?". Instead the app watches the accelerometer for 10 minutes:
   if there was not enough movement in total (configurable, 5–60 seconds,
