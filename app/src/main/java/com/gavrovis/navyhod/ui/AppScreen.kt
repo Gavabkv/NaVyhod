@@ -452,7 +452,6 @@ private fun AlarmsTab(
     onAdd: () -> Unit,
     onStopCycle: () -> Unit,
 ) {
-    var confirmStop by remember { mutableStateOf(false) }
     val sortedAlarms = remember(alarms) { AlarmItem.sortedForMainScreen(alarms) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -471,7 +470,7 @@ private fun AlarmsTab(
         }
         Spacer(Modifier.height(8.dp))
         if (activeCycle != null) {
-            CycleBanner(activeCycle, onStop = { confirmStop = true })
+            CycleBanner(activeCycle, onStop = onStopCycle)
             Spacer(Modifier.height(12.dp))
         }
         if (alarms.isEmpty()) {
@@ -494,22 +493,6 @@ private fun AlarmsTab(
             Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(8.dp))
-    }
-    if (confirmStop) {
-        AlertDialog(
-            onDismissRequest = { confirmStop = false },
-            title = { Text(stringResource(R.string.stop_signals_title)) },
-            text = { Text(stringResource(R.string.stop_signals_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmStop = false
-                    onStopCycle()
-                }) { Text(stringResource(R.string.yes_stop)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmStop = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     }
 }
 

@@ -14,13 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,31 +49,19 @@ private val PrimaryText = Color(0xFFFFF3E3)
 private val SecondaryText = Color(0xFFB7A695)
 private val LateAccent = Color(0xFFFFB74D)
 
-/** Действие, которое ждёт обязательного подтверждения «Вы уверены?». */
-enum class AlarmConfirmation {
-    /** Остановить сигналы и напоминания этого цикла; будильник остаётся включённым. */
-    Stop,
-
-    /** Выключить музыку, но оставить голосовые напоминания о выходе. */
-    RemindDeparture,
-}
-
 /**
  * Полноэкранное окно сигнала: крупные кнопки разных цветов,
- * чтобы попасть спящему пользователю, и обязательное подтверждение
- * для «Остановить музыку, но напомнить о выходе» и «Остановить сигналы».
+ * чтобы попасть спящему пользователю. Действия выполняются сразу,
+ * без дополнительного подтверждения.
  */
 @Composable
 fun RingingScreen(
     remainingMinutes: Int,
     wakeLabel: String,
     leaveLabel: String,
-    confirmation: AlarmConfirmation?,
     onSilence: () -> Unit,
-    onRequestStop: () -> Unit,
-    onRequestRemindDeparture: () -> Unit,
-    onConfirm: (AlarmConfirmation) -> Unit,
-    onDismissConfirm: () -> Unit,
+    onStop: () -> Unit,
+    onRemindDeparture: () -> Unit,
     lateMinutes: Int = 0,
 ) {
     // Кнопка «назад» не должна закрывать окно: выбор нужно сделать осознанно.
@@ -169,7 +155,7 @@ fun RingingScreen(
                     ),
                     container = AlarmButtonMedium,
                     content = Color.White,
-                    onClick = onRequestRemindDeparture,
+                    onClick = onRemindDeparture,
                 )
                 Spacer(Modifier.height(18.dp))
             }
@@ -179,47 +165,12 @@ fun RingingScreen(
                 hint = stringResource(R.string.ring_stop_hint),
                 container = AlarmButtonDark,
                 content = AlarmButtonLight,
-                onClick = onRequestStop,
+                onClick = onStop,
             )
 
             Spacer(Modifier.weight(0.5f))
         }
         }
-    }
-
-    confirmation?.let { pending ->
-        val stopEverything = pending == AlarmConfirmation.Stop
-        AlertDialog(
-            onDismissRequest = onDismissConfirm,
-            title = { Text(stringResource(R.string.confirm_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        when {
-                            stopEverything -> R.string.confirm_stop_text
-                            remainingMinutes > 0 -> R.string.confirm_remind_text
-                            else -> R.string.confirm_remind_text_late
-                        },
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { onConfirm(pending) }) {
-                    Text(
-                        text = stringResource(
-                            if (stopEverything) R.string.yes_stop else R.string.yes_remind,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissConfirm) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
     }
 }
 

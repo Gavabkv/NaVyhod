@@ -104,14 +104,7 @@ class AlarmService : Service() {
         when (intent?.action) {
             ACTION_TRIGGER -> startAlarm(intent)
             ACTION_SILENCE -> finishRing()
-            ACTION_STOP_ALL -> {
-                // Выключить расписание можно только после подтверждения на экране сигнала.
-                if (intent.getBooleanExtra(EXTRA_CONFIRMED_STOP, false)) {
-                    handleStopAlarm(armWatch = true)
-                } else {
-                    AlarmLog.event("stop_alarm_ignored", "reason" to "no_confirmation")
-                }
-            }
+            ACTION_STOP_ALL -> handleStopAlarm(armWatch = true)
             ACTION_REMIND_ONLY -> handleRemindersOnly()
             ACTION_WATCH_TIMEOUT -> finishMovementWatchWindow()
             ACTION_DISABLE -> {
@@ -338,9 +331,11 @@ class AlarmService : Service() {
             },
             "watching" to (store.movementWatch() != null),
         )
-        // Повторная остановка из уведомления слежения: человек явно отказывается
-        // от повторного звонка — окно закрываем и гасим сервис как обычно.
-        if (!testMode && armWatch && store.activeCycle() == null && store.movementWatch() != null) {
+        // Повторная остановка из уведомления слежения.
+        val armedWatch = store.movementWatch()
+        if (!testMode && armWatch && armedWatch != null && store.activeCycle() == null && !armedWatch.remindersOnly) {
+            // Окно полной остановки: человек явно отказывается от повторного
+            // звонка — окно закрываем и гасим сервис как обычно.
             store.clearMovementWatch()
             AlarmScheduler.cancelWatchTimeout(this)
             stopMovementSensor()
@@ -352,6 +347,26 @@ class AlarmService : Service() {
             val settings = store.load()
             AlarmScheduler.reschedule(this, settings)
             StatusNotifier.refresh(this, settings)
+            return
+        }
+        if (!testMode && armWatch && armedWatch != null && armedWatch.remindersOnly) {
+            // Окно из «Напомнить»: повторная остановка = «человек встал» —
+            // напоминания остаются как есть, окно просто гаснет.
+            store.clearMovementWatch()
+            AlarmScheduler.cancelWatchTimeout(this)
+            stopMovementSensor()
+            movementAccumulator = null
+            watchJob?.cancel()
+            watchJob = null
+            AlarmLog.event("movement_watch_confirmed_by_stop")
+            sessionCycle = null
+            stopForegroundNow()
+            StatusNotifier.refresh(this, store.load())
+            stopSelf()
+            // После времени выхода — всегда только late-голос.
+            if (System.currentTimeMillis() >= armedWatch.leaveMillis) {
+                startLateSequenceFromCycle(armedWatch)
+            }
             return
         }
         var stoppedCycle: SettingsStore.ActiveCycle? = null
@@ -390,6 +405,7 @@ class AlarmService : Service() {
             leaveMillis = cycle.leaveMillis,
             alarmId = cycle.alarmId,
             deadlineMillis = deadline,
+            remindersOnly = cycle.remindersOnly,
         )
         store.setMovementWatch(watch)
         AlarmLog.event(
@@ -398,9 +414,11 @@ class AlarmService : Service() {
             "leave" to AlarmLog.formatTime(cycle.leaveMillis),
             "deadline" to AlarmLog.formatTime(deadline),
             "neededSec" to settings.movementWatchSeconds,
+            "remindersOnly" to cycle.remindersOnly,
         )
-        // Расписание следующего дня (остановленный цикл уже помечен) и
-        // страховочный будильник дедлайна — на случай убийства процесса.
+        // Расписание следующего дня (остановленный цикл уже помечен, если
+        // нажата была «Остановить сигналы») и страховочный будильник
+        // дедлайна — на случай убийства процесса.
         AlarmScheduler.reschedule(this, settings)
         AlarmScheduler.scheduleWatchTimeout(this, watch)
         sessionCycle = cycle
@@ -435,10 +453,11 @@ class AlarmService : Service() {
 
     private fun onMovementDetected() {
         val store = SettingsStore(this)
-        if (store.movementWatch() == null) return
+        val watch = store.movementWatch() ?: return
         AlarmLog.event(
             "movement_watch_up",
             "accumulatedSec" to (movementAccumulator?.accumulatedMillis ?: 0L) / 1_000L,
+            "remindersOnly" to watch.remindersOnly,
         )
         store.clearMovementWatch()
         AlarmScheduler.cancelWatchTimeout(this)
@@ -447,15 +466,43 @@ class AlarmService : Service() {
         watchJob?.cancel()
         watchJob = null
         sessionCycle = null
+        // После времени выхода окно не «гасит» день: дальше всегда идёт
+        // только голос про опоздание. Иначе — человек встал, сервис гаснет.
+        if (System.currentTimeMillis() >= watch.leaveMillis) {
+            startLateSequenceFromCycle(watch)
+            return
+        }
         stopForegroundNow()
         StatusNotifier.refresh(this, store.load())
         stopSelf()
     }
 
+    /** Late-последовательность из сохранённых времён окна (после выхода — только голос). */
+    private fun startLateSequenceFromCycle(watch: SettingsStore.MovementWatch) {
+        val store = SettingsStore(this)
+        // Окно из «Напомнить» хранит remindersOnly-цикл: поздний голос требует
+        // обычный (не «тихий») цикл с теми же временами.
+        val existing = store.activeCycle()
+        if (existing == null || existing.leaveMillis != watch.leaveMillis || existing.remindersOnly) {
+            store.setActiveCycle(
+                SettingsStore.ActiveCycle(watch.wakeMillis, watch.leaveMillis, alarmId = watch.alarmId),
+            )
+        }
+        sessionCycle = store.activeCycle()
+        val cycle = sessionCycle ?: return
+        ensureForeground(null)
+        isRinging = true
+        showWaitingNotification()
+        acquireWakeLock()
+        startLateSequence(cycle.leaveMillis)
+    }
+
     /**
-     * Конец окна слежения (таймер сервиса или страховочный будильник): если
-     * движения набралось — человек встал, слежение гаснет; иначе цикл
-     * возобновляется немедленным сигналом, дальше — как обычно до выхода.
+     * Конец окна слежения (таймер сервиса или страховочный будильник).
+     * До выхода: движения набралось — гаснем; нет — цикл возобновляется
+     * немедленным сигналом. После выхода — всегда только late-голос.
+     * Окно из «Напомнить» при нехватке движения откатывается к «Тишине»:
+     * цикл продолжается обычными сигналами, а не напоминаниями.
      */
     private fun finishMovementWatchWindow() {
         val store = SettingsStore(this)
@@ -468,12 +515,15 @@ class AlarmService : Service() {
         val settings = store.load()
         val moved = settings.movementWatchEnabled && movementAccumulator?.reached == true
         val accumulated = movementAccumulator?.accumulatedMillis ?: 0L
+        val now = System.currentTimeMillis()
         AlarmLog.event(
             "movement_watch_elapsed",
             "moved" to moved,
             "accumulatedSec" to accumulated / 1_000L,
             "neededSec" to settings.movementWatchSeconds,
             "leave" to AlarmLog.formatTime(watch.leaveMillis),
+            "remindersOnly" to watch.remindersOnly,
+            "pastLeave" to (now >= watch.leaveMillis),
         )
         store.clearMovementWatch()
         AlarmScheduler.cancelWatchTimeout(this)
@@ -481,6 +531,11 @@ class AlarmService : Service() {
         movementAccumulator = null
         watchJob?.cancel()
         watchJob = null
+        if (now >= watch.leaveMillis) {
+            store.clearStoppedCycle()
+            startLateSequenceFromCycle(watch)
+            return
+        }
         if (moved) {
             sessionCycle = null
             stopForegroundNow()
@@ -490,11 +545,19 @@ class AlarmService : Service() {
         }
         store.clearStoppedCycle()
         sessionCycle = null
+        // Окно из «Напомнить» при нехватке движения откатывается к «Тишине»:
+        // тихий цикл снимаем, иначе startAlarm() отклонит сигнал как напоминание.
+        val current = store.activeCycle()
+        if (current != null && current.remindersOnly) {
+            store.clearActiveCycle()
+            store.setActiveCycle(SettingsStore.ActiveCycle(
+                current.wakeMillis, current.leaveMillis, alarmId = current.alarmId,
+            ))
+        }
         // Как в обычном пути через AlarmReceiver: сначала перепланиховать
         // следующий сигнал цикла, иначе после этого звонка расписание пусто
         // (в охране окна стоял только завтрашний сигнал и WATCH_TIMEOUT).
         AlarmScheduler.reschedule(this, settings)
-        val now = System.currentTimeMillis()
         val intent = Intent()
             .putExtra(AlarmScheduler.EXTRA_TRIGGER_AT, now)
             .putExtra(AlarmScheduler.EXTRA_CYCLE_WAKE, watch.wakeMillis)
@@ -506,11 +569,12 @@ class AlarmService : Service() {
     private fun handleRemindersOnly() {
         val store = SettingsStore(this)
         val cycle = store.activeCycle()
-        if (testMode || !store.load().enabled || cycle == null || isCycleAlarmOff(cycle)) {
+        val settings = store.load()
+        if (testMode || !settings.enabled || cycle == null || isCycleAlarmOff(cycle)) {
             AlarmLog.event(
                 "reminders_only_ignored",
                 "testMode" to testMode,
-                "enabled" to store.load().enabled,
+                "enabled" to settings.enabled,
                 "hasCycle" to (cycle != null),
                 "alarmOff" to (cycle?.let { isCycleAlarmOff(it) }),
             )
@@ -522,8 +586,19 @@ class AlarmService : Service() {
             "wake" to AlarmLog.formatTime(cycle.wakeMillis),
         )
         store.setActiveCycle(cycle.copy(remindersOnly = true))
+        // Как и у полной остановки: сначала 10 минут слежения. Хватило
+        // движения — напоминания остаются; не хватило — окно откатит цикл
+        // к обычным сигналам (поведение «Тишины»); после выхода — late-голос.
+        if (settings.movementWatchEnabled && !isCycleAlarmOff(cycle)) {
+            stopCurrentSignal()
+            releaseAll()
+            shutdownVoice()
+            isRinging = false
+            beginMovementWatch(cycle.copy(remindersOnly = true), settings)
+            return
+        }
         resumeReminders()
-        AlarmScheduler.reschedule(this, store.load())
+        AlarmScheduler.reschedule(this, settings)
     }
 
     private fun handleDepartureReminder(leaveMillis: Long, minutes: Int, atMillis: Long) {
@@ -536,8 +611,21 @@ class AlarmService : Service() {
         ) {
             AlarmLog.event("departure_reminder_ignored", "minutes" to minutes,
                 "leave" to AlarmLog.formatTime(leaveMillis), "activeLeave" to cycle?.leaveMillis)
-            if (cycle?.remindersOnly == true && now > cycle.leaveMillis + 5_000L) handleStopAlarm()
-            else if (!isRinging && !reminderStandbyActive()) {
+            if (cycle?.remindersOnly == true && now > cycle.leaveMillis + 5_000L) {
+                // Дедлайн окна напоминаний прошёл: вместо тихой остановки —
+                // всегда только late-голос после выхода.
+                AlarmLog.event("departure_reminder_expired_to_late",
+                    "leave" to AlarmLog.formatTime(cycle.leaveMillis))
+                store.clearActiveCycle()
+                store.setActiveCycle(SettingsStore.ActiveCycle(
+                    cycle.wakeMillis, cycle.leaveMillis, alarmId = cycle.alarmId,
+                ))
+                sessionCycle = store.activeCycle()
+                isRinging = true
+                showWaitingNotification()
+                acquireWakeLock()
+                startLateSequence(cycle.leaveMillis)
+            } else if (!isRinging && !reminderStandbyActive()) {
                 stopForegroundNow()
                 stopSelf()
             }
@@ -566,7 +654,20 @@ class AlarmService : Service() {
                 store.markDepartureReminderSpoken(leaveMillis, minutes)
                 if (minutes == 0) {
                     AlarmScheduler.cancelDepartureReminders(this@AlarmService)
-                    handleStopAlarm()
+                    // Ровно в момент выхода: после «Пора выходить» всегда
+                    // только late-голос.
+                    val current = store.activeCycle()
+                    if (current != null && current.remindersOnly) {
+                        store.clearActiveCycle()
+                        store.setActiveCycle(SettingsStore.ActiveCycle(
+                            current.wakeMillis, current.leaveMillis, alarmId = current.alarmId,
+                        ))
+                    }
+                    sessionCycle = store.activeCycle()
+                    isRinging = true
+                    showWaitingNotification()
+                    acquireWakeLock()
+                    startLateSequence(leaveMillis)
                 } else {
                     releaseAll()
                     isRinging = false
@@ -600,6 +701,17 @@ class AlarmService : Service() {
         val store = SettingsStore(this)
         val cycle = store.activeCycle()
         val now = System.currentTimeMillis()
+        // Окно «Напомнить» ещё идёт и время выхода уже наступило: обычный
+        // late-старт не нужен, дедлайн окна сам всё решит (см. ниже проверку
+        // remindersOnly && now < leave для обычного пути напоминаний).
+        val watch = store.movementWatch()
+        if (watch != null && watch.remindersOnly && cycle != null && cycle.remindersOnly &&
+            now < cycle.leaveMillis && lateJob?.isActive != true && !isRinging
+        ) {
+            // Обычный сигнал-напоминание до выхода обрабатывается как раньше:
+            // не глушим resumeReminders целиком, только поздний старт ниже.
+            AlarmLog.event("resume_reminders_watch_pending")
+        }
         AlarmLog.event(
             "resume_reminders",
             "now" to AlarmLog.formatTime(now),
@@ -615,9 +727,26 @@ class AlarmService : Service() {
             return
         }
         if (!cycle.remindersOnly && now < cycle.leaveMillis) return
+        // Идёт окно «Напомнить» — поздний старт отложен до его дедлайна.
+        if (watch != null && watch.remindersOnly && cycle.remindersOnly &&
+            now < cycle.leaveMillis && lateJob?.isActive != true
+        ) {
+            return
+        }
         if (lateJob?.isActive == true && sessionCycle == cycle) return
         if (cycle.remindersOnly && now > cycle.leaveMillis + 5_000L) {
-            handleStopAlarm()
+            // После времени выхода — всегда только голос про опоздание:
+            // «тихий» цикл заканчивается, стартует поздняя последовательность.
+            AlarmLog.event("reminders_expired_to_late", "leave" to AlarmLog.formatTime(cycle.leaveMillis))
+            store.clearActiveCycle()
+            store.setActiveCycle(SettingsStore.ActiveCycle(
+                cycle.wakeMillis, cycle.leaveMillis, alarmId = cycle.alarmId,
+            ))
+            sessionCycle = store.activeCycle()
+            isRinging = true
+            showWaitingNotification()
+            acquireWakeLock()
+            startLateSequence(cycle.leaveMillis)
             return
         }
         stopCurrentSignal()
@@ -1013,7 +1142,6 @@ class AlarmService : Service() {
         private const val ACTION_REFRESH = "com.gavrovis.navyhod.action.REFRESH_REMINDERS"
         const val ACTION_RING_FINISHED = "com.gavrovis.navyhod.action.RING_FINISHED"
         const val ACTION_WATCH_TIMEOUT = "com.gavrovis.navyhod.action.WATCH_TIMEOUT"
-        const val EXTRA_CONFIRMED_STOP = "extra_confirmed_stop"
         private const val EXTRA_TEST = "extra_test"
         private const val SPEECH_DELAY_MS = 1_200L
 
@@ -1067,8 +1195,7 @@ class AlarmService : Service() {
         }
 
         fun stopAlarm(context: Context) {
-            context.startService(Intent(context, AlarmService::class.java).setAction(ACTION_STOP_ALL)
-                .putExtra(EXTRA_CONFIRMED_STOP, true))
+            context.startService(Intent(context, AlarmService::class.java).setAction(ACTION_STOP_ALL))
         }
 
         fun disable(context: Context) {

@@ -169,7 +169,7 @@ class AlarmLifecycleTest {
         assertTrue(screenLock.isHeld)
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 2)
+            , 0, 2)
         assertFalse(screenLock.isHeld)
     }
 
@@ -217,7 +217,7 @@ class AlarmLifecycleTest {
         assertTrue(AlarmService.isRinging)
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 2)
+            , 0, 2)
     }
 
     @Test
@@ -270,7 +270,7 @@ class AlarmLifecycleTest {
         }
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 2)
+            , 0, 2)
         assertFalse(AlarmService.isRinging)
         assertNull(SettingsStore(context).activeCycle())
         assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
@@ -308,7 +308,7 @@ class AlarmLifecycleTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 2)
+            , 0, 2)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
         assertEquals(listOf(SpeechText.late(1)), tts.spokenTextList)
         assertTrue(store.load().enabled)
@@ -349,17 +349,18 @@ class AlarmLifecycleTest {
                 assertNull(field.get(alarm))
             }
         }
-        assertNull(store.activeCycle())
+        // At departure the reminders cycle now hands over to late voice only.
+        val active = store.activeCycle()
+        assertTrue(active != null && !active.remindersOnly && active.leaveMillis == leave)
         assertTrue(store.load().enabled)
-        assertFalse(AlarmService.isRinging)
-        assertTrue(shadowOf(alarm).isStoppedBySelf)
-        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+        assertTrue(AlarmService.isRinging)
         val lastSpeech = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(12))
         assertTrue(lastSpeech === ShadowTextToSpeech.getLastTextToSpeechInstance())
-        // Движок один на весь сеанс, поэтому проверяем последнюю реплику.
-        assertEquals("Пора выходить", shadowOf(lastSpeech).spokenTextList.last())
-        assertEquals(5, shadowOf(lastSpeech).spokenTextList.size)
+        // Движок один на весь сеанс: реплик ровно пять напоминаний, затем —
+        // только голос про опоздание (новая семантика после выхода).
+        assertEquals("Пора выходить", shadowOf(lastSpeech).spokenTextList[4])
+        assertTrue(shadowOf(lastSpeech).spokenTextList.drop(5).all { it.startsWith("Вы опоздали") })
         // Следующий день заведён: остановка не убрала будильник из расписания.
         assertTrue(shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.any {
             shadowOf(it.operation).savedIntent.action == AlarmScheduler.ACTION_TRIGGER
@@ -414,7 +415,7 @@ class AlarmLifecycleTest {
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_REMIND_ONLY), 0, 2)
         assertFalse(AlarmService.isRinging)
-        assertTrue(shadowOf(alarm).isStoppedBySelf)
+        assertTrue(store.movementWatch()?.remindersOnly == true)
         AlarmScheduler.scheduleDepartureReminders(context, store.activeCycle()!!)
         val manager = shadowOf(context.getSystemService(AlarmManager::class.java))
         assertFalse(manager.scheduledAlarms.any {
@@ -680,7 +681,7 @@ class AlarmLifecycleTest {
     }
 
     @Test
-    fun `reminder recovery at departure says it is time to leave once and stops`() {
+    fun `reminder recovery at departure says it is time to leave then late voice`() {
         val store = SettingsStore(context)
         store.save(settings())
         val leave = System.currentTimeMillis()
@@ -689,9 +690,10 @@ class AlarmLifecycleTest {
         alarm.onStartCommand(null, 0, 1)
         assertEquals(listOf("Пора выходить"), deliverDepartureReminder(alarm, 0))
         assertTrue(store.load().enabled)
-        assertNull(store.activeCycle())
-        assertNull(shadowOf(alarm).nextStartedActivity)
-        assertFalse(AlarmService.isRinging)
+        // New semantics: after «time to leave» only late voice continues.
+        val active = store.activeCycle()
+        assertTrue(active != null && !active.remindersOnly && active.leaveMillis == leave)
+        assertTrue(AlarmService.isRinging)
     }
 
     @Test
@@ -701,13 +703,13 @@ class AlarmLifecycleTest {
         val leave = System.currentTimeMillis() - 60_000L
         store.setActiveCycle(SettingsStore.ActiveCycle(leave - 90 * 60_000L, leave, true))
         val alarm = service()
-        assertEquals(Service.START_NOT_STICKY, alarm.onStartCommand(null, 0, 1))
+        // New semantics: after departure, recovery starts late voice only.
+        assertEquals(Service.START_STICKY, alarm.onStartCommand(null, 0, 1))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
-        assertNull(ShadowTextToSpeech.getLastTextToSpeechInstance())
-        assertNull(shadowOf(alarm).nextStartedActivity)
         assertTrue(store.load().enabled)
-        assertNull(store.activeCycle())
-        assertFalse(AlarmService.isRinging)
+        assertTrue(AlarmService.isRinging)
+        val active = store.activeCycle()
+        assertTrue(active != null && !active.remindersOnly)
     }
 
     @Test
@@ -738,10 +740,11 @@ class AlarmLifecycleTest {
         assertEquals(listOf("Пора выходить"), deliverDepartureReminder(alarm, 0))
         val lastSpeech = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
-        assertTrue(lastSpeech === ShadowTextToSpeech.getLastTextToSpeechInstance())
         assertTrue(store.load().enabled)
-        assertNull(store.activeCycle())
-        assertFalse(AlarmService.isRinging)
+        // New semantics: after departure only late voice every minute.
+        val active = store.activeCycle()
+        assertTrue(active != null && !active.remindersOnly)
+        assertTrue(AlarmService.isRinging)
     }
 
     @Test
@@ -752,11 +755,9 @@ class AlarmLifecycleTest {
         assertEquals(AlarmService.ACTION_SILENCE,
             shadowOf(notification.actions[0].actionIntent).savedIntent.action)
         val remind = shadowOf(notification.actions[1].actionIntent).savedIntent
-        assertEquals(AlarmRingingActivity::class.java.name, remind.component!!.className)
-        assertTrue(remind.getBooleanExtra(AlarmRingingActivity.EXTRA_CONFIRM_REMIND, false))
-        assertEquals(15, remind.getIntExtra(AlarmRingingActivity.EXTRA_REMAINING, -1))
-        assertTrue(shadowOf(notification.actions[2].actionIntent).savedIntent
-            .getBooleanExtra(AlarmRingingActivity.EXTRA_CONFIRM_STOP, false))
+        assertEquals(AlarmService.ACTION_REMIND_ONLY, remind.action)
+        assertEquals(AlarmService.ACTION_STOP_ALL,
+            shadowOf(notification.actions[2].actionIntent).savedIntent.action)
         assertEquals(listOf("Отложить", "Остановить"),
             StatusNotifier.buildLate(context, 1).actions.map { it.title.toString() })
         val reminder = StatusNotifier.buildReminders(context, System.currentTimeMillis() + 60_000L)
@@ -772,10 +773,8 @@ class AlarmLifecycleTest {
         val alarm = service()
         startBeforeDeparture(alarm, 20)
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
-            .setAction(AlarmService.ACTION_REMIND_ONLY), 0, 2)
-        alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 3)
+            , 0, 3)
         assertNull(store.activeCycle())
         assertTrue(store.load().enabled)
         store.save(settings())
@@ -786,7 +785,7 @@ class AlarmLifecycleTest {
     }
 
     @Test
-    fun `stop command without confirmation cannot disable the alarm`() {
+    fun `stop command stops immediately and arms the movement watch`() {
         val store = SettingsStore(context)
         store.save(settings())
         val alarm = service()
@@ -794,9 +793,10 @@ class AlarmLifecycleTest {
         assertTrue(AlarmService.isRinging)
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL), 0, 2)
-        assertTrue(AlarmService.isRinging)
+        assertFalse(AlarmService.isRinging)
         assertTrue(store.load().enabled)
-        assertTrue(store.activeCycle() != null)
+        assertNull(store.activeCycle())
+        assertTrue(store.movementWatch() != null)
     }
 
     @Test
@@ -941,7 +941,7 @@ class AlarmLifecycleTest {
         val leave = startDeparture(alarm)
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 2)
+            , 0, 2)
         val stale = Intent(AlarmScheduler.ACTION_LATE)
             .putExtra(AlarmScheduler.EXTRA_TRIGGER_AT, System.currentTimeMillis())
             .putExtra(AlarmScheduler.EXTRA_CYCLE_WAKE, leave - 3_600_000L)
@@ -1087,7 +1087,7 @@ class AlarmLifecycleTest {
         AlarmScheduler.reschedule(context, store.load())
         service().onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 1)
+            , 0, 1)
         assertTrue(SettingsStore(context).load().enabled)
         assertNull(store.activeCycle())
         AlarmScheduler.reschedule(context, store.load())
@@ -1319,7 +1319,7 @@ class AlarmLifecycleTest {
         assertEquals(List(3) { SpeechText.late(11) }, completeSpeech(repeats = 3))
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 3)
+            , 0, 3)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(3))
         assertNull(shadowOf(alarm).nextStartedActivity)
         assertNull(store.activeCycle())
@@ -1337,8 +1337,7 @@ class AlarmLifecycleTest {
         assertEquals(12, window.getIntExtra(AlarmRingingActivity.EXTRA_LATE_MINUTES, 0))
         assertTrue(window.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
         val confirm = shadowOf(alarm.actions.single { it.title == "Остановить" }.actionIntent).savedIntent
-        assertTrue(confirm.getBooleanExtra(AlarmRingingActivity.EXTRA_CONFIRM_STOP, false))
-        assertEquals(12, confirm.getIntExtra(AlarmRingingActivity.EXTRA_LATE_MINUTES, 0))
+        assertEquals(AlarmService.ACTION_STOP_ALL, confirm.action)
         assertNull(StatusNotifier.buildLate(context, 12).fullScreenIntent)
     }
 
@@ -1374,7 +1373,7 @@ class AlarmLifecycleTest {
             .setAction(AlarmService.ACTION_TRIGGER).putExtra("extra_test", true), 0, 1)
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 2)
+            , 0, 2)
         assertFalse(AlarmService.isRinging)
     }
 
@@ -1415,7 +1414,7 @@ class AlarmLifecycleTest {
     private fun confirmedStop(alarm: AlarmService) {
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
-            .putExtra(AlarmService.EXTRA_CONFIRMED_STOP, true), 0, 7)
+            , 0, 7)
     }
 
     private fun deliverWatchTimeout(alarm: AlarmService, watch: SettingsStore.MovementWatch) {
@@ -1482,6 +1481,60 @@ class AlarmLifecycleTest {
         confirmedStop(alarm)
         assertFalse(AlarmService.isRinging)
         assertNull(store.movementWatch())
+    }
+
+    private fun remindOnly(alarm: AlarmService) {
+        alarm.onStartCommand(Intent(context, AlarmService::class.java)
+            .setAction(AlarmService.ACTION_REMIND_ONLY), 0, 9)
+    }
+
+    @Test
+    fun `remind button arms movement watch with reminders nested`() {
+        val store = SettingsStore(context)
+        store.save(settings())
+        val alarm = service()
+        val leave = startBeforeDeparture(alarm, 90)
+        remindOnly(alarm)
+        assertFalse(AlarmService.isRinging)
+        val watch = store.movementWatch()
+        assertTrue("watch must be armed after remind", watch != null)
+        assertTrue(watch!!.remindersOnly)
+        assertEquals(leave, watch.leaveMillis)
+        assertEquals(true, store.activeCycle()?.remindersOnly)
+    }
+
+    @Test
+    fun `watch timeout with no movement reverts remind mode to ringing`() {
+        val store = SettingsStore(context)
+        store.save(settings())
+        val alarm = service()
+        val leave = startBeforeDeparture(alarm, 90)
+        remindOnly(alarm)
+        val watch = requireNotNull(store.movementWatch())
+        assertTrue("ringing before timeout delivery", AlarmService.isRinging == false)
+        deliverWatchTimeout(alarm, watch)
+        assertTrue("expected isRinging after revert, active=${store.activeCycle()} watch=${store.movementWatch()}", AlarmService.isRinging)
+        assertNull(store.movementWatch())
+        val resumed = store.activeCycle()
+        assertEquals(leave, resumed?.leaveMillis)
+        assertFalse(resumed!!.remindersOnly)
+    }
+
+    @Test
+    fun `watch timeout after departure continues as late only`() {
+        val store = SettingsStore(context)
+        store.save(settings().copy(speakEnabled = true))
+        val alarm = service()
+        val leave = startBeforeDeparture(alarm, 5)
+        remindOnly(alarm)
+        val watch = requireNotNull(store.movementWatch())
+        store.setMovementWatch(watch.copy(deadlineMillis = System.currentTimeMillis() - 1L))
+        deliverWatchTimeout(alarm, store.movementWatch()!!)
+        assertNull(store.movementWatch())
+        assertTrue("expected late ringing, active=${store.activeCycle()} watch=${store.movementWatch()}", AlarmService.isRinging)
+        val active = store.activeCycle()
+        assertEquals(leave, active?.leaveMillis)
+        assertFalse(active!!.remindersOnly)
     }
 
     @Test

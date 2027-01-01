@@ -147,8 +147,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val wakeMillis = intent.getLongExtra(AlarmScheduler.EXTRA_CYCLE_WAKE, 0L)
         val leaveMillis = intent.getLongExtra(AlarmScheduler.EXTRA_CYCLE_LEAVE, 0L)
         val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, 0L)
-        if (watch == null || watch.wakeMillis != wakeMillis ||
-            watch.leaveMillis != leaveMillis || watch.alarmId != alarmId
+        val watchAlarm = store.alarm(watch?.alarmId ?: 0L)?.scheduled
+        if (watch == null || watch.leaveMillis != leaveMillis ||
+            (watch.alarmId > 0L && alarmId > 0L && watch.alarmId != alarmId) ||
+            watchAlarm == false
         ) {
             AlarmLog.event(
                 "movement_watch_timeout_ignored",

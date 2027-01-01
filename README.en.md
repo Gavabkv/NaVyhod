@@ -29,11 +29,16 @@ settings.
   if the first or second version component grew, it offers to download the
   APK and open the installer. Releases differing only in the third component
   are not offered automatically.
-* After you fully stop the signals ("Stop signals"), the app watches the
-  accelerometer for 10 minutes: if there was not enough movement in total
-  (configurable, 5–60 seconds, 10 by default), the alarm rings again and
-  the cycle resumes until departure time. Enough movement means you got up —
-  nothing else happens.
+* "Stop music, but remind me to leave" and "Stop the signals" no longer ask
+  "Are you sure?". Instead the app watches the accelerometer for 10 minutes:
+  if there was not enough movement in total (configurable, 5–60 seconds,
+  10 by default), the alarm rings again. For "Remind" a lack of movement
+  reverts the cycle to ordinary signals (like "Silence"); for a full stop the
+  cycle resumes with a signal. Enough movement means you got up: for
+  "Remind" only voice departure reminders remain, for a full stop today's
+  signals are off completely.
+* After departure time, regardless of the button pressed, only the late
+  voice plays — three times every minute; no music.
 * The alarm editor defines preparation time from wake-up to departure
   (40–150 minutes); you can set only the departure time — wake-up is
   calculated automatically.
@@ -62,12 +67,17 @@ settings.
   colors (light, amber and dark) is shown so a sleeping person can hit it.
 * "Silence" stops the music and vibration, but the alarm keeps working: the
   next signals play on schedule.
-* "Stop music, but remind me to leave" always asks **"Are you sure?"**: after
-  confirmation music stops and voice departure reminders continue.
-* "Stop the signals" always asks **"Are you sure?"** and after confirmation
-  turns off music, reminders and the schedule without automatically enabling
-  tomorrow. The alarm can be set again manually, even the same day.
-* The notification lives until the end of the cycle or a confirmed stop.
+* "Stop music, but remind me to leave" acts immediately, with no "Are you
+  sure?" prompt: music stops, then movement is watched for 10 minutes.
+  Enough movement — only voice departure reminders continue. Not enough —
+  the press counts as "Silence": the cycle continues with ordinary signals
+  until departure.
+* "Stop the signals" also acts immediately, with no "Are you sure?" prompt:
+  music and reminders for this cycle stop, but movement is watched for
+  10 minutes. Enough movement — you got up, the day is done. Not enough —
+  the cycle resumes with a signal. The alarm stays enabled in the list:
+  tomorrow it is set as usual.
+* The notification lives until the end of the cycle or until signals stop.
 * If the alarm is not stopped manually before departure time, after departure
   the voice announces the delay three times every minute with a **3-second
   pause between phrases** ("Late" category in voice settings). At the same

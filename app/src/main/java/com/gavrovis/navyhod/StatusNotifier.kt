@@ -25,10 +25,10 @@ object StatusNotifier {
     private const val PRE_NOTIFY_LEAD_MS = 12 * 60 * 60 * 1000L
     private const val RC_OPEN_APP = 10
     private const val RC_FULL_SCREEN = 11
-    private const val RC_STOP_CONFIRM = 12
+    private const val RC_STOP = 12
     private const val RC_SILENCE = 13
     private const val RC_DISMISS = 14
-    private const val RC_CONFIRM_REMIND = 15
+    private const val RC_REMIND_ONLY = 15
     private const val RC_LATE_SCREEN = 16
 
     fun ensureChannels(context: Context) {
@@ -186,7 +186,11 @@ object StatusNotifier {
             .setOngoing(true)
             .addAction(0, localized.getString(R.string.notif_snooze), silenceIntent(context))
             .addAction(0, localized.getString(R.string.notif_stop),
-                fullScreenIntent(context, true, 0, lateMinutes))
+                PendingIntent.getService(
+                    context, RC_STOP,
+                    Intent(context, AlarmService::class.java).setAction(AlarmService.ACTION_STOP_ALL),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ))
             .build()
     }
 
@@ -266,17 +270,14 @@ object StatusNotifier {
         confirmStop: Boolean,
         remainingMinutes: Int,
         lateMinutes: Int = 0,
-        confirmRemind: Boolean = false,
     ): PendingIntent {
         val intent = Intent(context, AlarmRingingActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(AlarmRingingActivity.EXTRA_CONFIRM_STOP, confirmStop)
-            .putExtra(AlarmRingingActivity.EXTRA_CONFIRM_REMIND, confirmRemind)
             .putExtra(AlarmRingingActivity.EXTRA_REMAINING, remainingMinutes)
             .putExtra(AlarmRingingActivity.EXTRA_LATE_MINUTES, lateMinutes)
         val requestCode = when {
-            confirmStop -> RC_STOP_CONFIRM
-            confirmRemind -> RC_CONFIRM_REMIND
+            confirmStop -> RC_STOP
             lateMinutes > 0 -> RC_LATE_SCREEN
             else -> RC_FULL_SCREEN
         }
@@ -284,15 +285,20 @@ object StatusNotifier {
             intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun stopConfirmIntent(context: Context, remainingMinutes: Int) =
-        fullScreenIntent(context, true, remainingMinutes)
+    private fun stopConfirmIntent(context: Context, remainingMinutes: Int): PendingIntent =
+        PendingIntent.getService(
+            context, RC_STOP,
+            Intent(context, AlarmService::class.java).setAction(AlarmService.ACTION_STOP_ALL),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
-    /**
-     * «Напомнить» в шторке не выключает музыку сразу: открывается тот же вопрос
-     * «Вы уверены?», что и на экране будильника.
-     */
-    private fun remindConfirmIntent(context: Context, remainingMinutes: Int) =
-        fullScreenIntent(context, false, remainingMinutes, confirmRemind = true)
+    /** «Напомнить» в шторке действует сразу — как кнопка на экране сигнала. */
+    private fun remindConfirmIntent(context: Context, remainingMinutes: Int): PendingIntent =
+        PendingIntent.getService(
+            context, RC_REMIND_ONLY,
+            Intent(context, AlarmService::class.java).setAction(AlarmService.ACTION_REMIND_ONLY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     private fun silenceIntent(context: Context): PendingIntent = PendingIntent.getService(
         context, RC_SILENCE, Intent(context, AlarmService::class.java).setAction(AlarmService.ACTION_SILENCE),

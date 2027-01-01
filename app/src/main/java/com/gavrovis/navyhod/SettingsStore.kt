@@ -39,14 +39,17 @@ class SettingsStore(context: Context) {
     }
 
     /**
-     * Окно слежения за движением после полной остановки цикла: если за
-     * [deadlineMillis] движения не хватит, цикл возобновляется сигналом.
+     * Окно слежения за движением после остановки цикла или перехода в
+     * «только напоминания»: если за [deadlineMillis] движения не хватит,
+     * цикл возобновляется сигналом. [remindersOnly] — нажата была кнопка
+     * «Напомнить»: при нехватке движения окно откатывает цикл к «Тишине».
      */
     data class MovementWatch(
         val wakeMillis: Long,
         val leaveMillis: Long,
         val alarmId: Long,
         val deadlineMillis: Long,
+        val remindersOnly: Boolean = false,
     )
 
     fun movementWatch(): MovementWatch? {
@@ -57,6 +60,7 @@ class SettingsStore(context: Context) {
             leaveMillis = prefs.getLong(KEY_WATCH_LEAVE, 0L),
             alarmId = prefs.getLong(KEY_WATCH_ALARM_ID, 0L),
             deadlineMillis = deadline,
+            remindersOnly = prefs.getBoolean(KEY_WATCH_REMIND_ONLY, false),
         )
     }
 
@@ -66,6 +70,7 @@ class SettingsStore(context: Context) {
             .putLong(KEY_WATCH_LEAVE, watch.leaveMillis)
             .putLong(KEY_WATCH_ALARM_ID, watch.alarmId)
             .putLong(KEY_WATCH_DEADLINE, watch.deadlineMillis)
+            .putBoolean(KEY_WATCH_REMIND_ONLY, watch.remindersOnly)
             .apply()
     }
 
@@ -75,6 +80,7 @@ class SettingsStore(context: Context) {
             .remove(KEY_WATCH_LEAVE)
             .remove(KEY_WATCH_ALARM_ID)
             .remove(KEY_WATCH_DEADLINE)
+            .remove(KEY_WATCH_REMIND_ONLY)
             .apply()
     }
 
@@ -549,5 +555,6 @@ class SettingsStore(context: Context) {
         const val KEY_WATCH_LEAVE = "watch_leave"
         const val KEY_WATCH_ALARM_ID = "watch_alarm_id"
         const val KEY_WATCH_DEADLINE = "watch_deadline"
+        const val KEY_WATCH_REMIND_ONLY = "watch_remind_only"
     }
 }

@@ -439,27 +439,25 @@ class AlarmScreenTest {
     }
 
     @Test
-    fun `reminders banner offers a confirmed stop of the running cycle`() {
+    fun `reminders banner stops the running cycle immediately`() {
         val leave = System.currentTimeMillis() + 10 * 60_000L
         store.setActiveCycle(SettingsStore.ActiveCycle(leave - 90 * 60_000L, leave, remindersOnly = true))
         showScreen()
         compose.onNodeWithText("Идут напоминания о выходе").assertIsDisplayed()
         compose.onNodeWithTag("stop_cycle").performClick()
-        compose.onNodeWithText("Да, остановить").performClick()
         val started = shadowOf(RuntimeEnvironment.getApplication()).nextStartedService
         assertNotNull(started)
         assertEquals(AlarmService.ACTION_STOP_ALL, started?.action)
-        assertTrue(started!!.getBooleanExtra(AlarmService.EXTRA_CONFIRMED_STOP, false))
     }
 
     @Test
-    fun `banner disappears once the stop is confirmed`() {
+    fun `banner disappears once the stop is started`() {
         val leave = System.currentTimeMillis() + 10 * 60_000L
         store.setActiveCycle(SettingsStore.ActiveCycle(leave - 90 * 60_000L, leave, remindersOnly = true))
         showScreen()
         compose.onNodeWithText("Идут напоминания о выходе").assertIsDisplayed()
         compose.onNodeWithTag("stop_cycle").performClick()
-        compose.onNodeWithText("Да, остановить").performClick()
+        compose.waitForIdle()
         compose.onAllNodesWithText("Идут напоминания о выходе").assertCountEquals(0)
     }
 
@@ -485,12 +483,9 @@ class AlarmScreenTest {
                     remainingMinutes = 15,
                     wakeLabel = "07:00",
                     leaveLabel = "08:30",
-                    confirmation = null,
                     onSilence = {},
-                    onRequestStop = {},
-                    onRequestRemindDeparture = {},
-                    onConfirm = {},
-                    onDismissConfirm = {},
+                    onStop = {},
+                    onRemindDeparture = {},
                 )
             }
         }
@@ -529,8 +524,7 @@ class AlarmScreenTest {
             NaVykhodTheme(darkTheme = darkTheme.value) {
                 RingingScreen(
                     remainingMinutes = 15, wakeLabel = "07:00", leaveLabel = "08:30",
-                    confirmation = null, onSilence = {}, onRequestStop = {},
-                    onRequestRemindDeparture = {}, onConfirm = {}, onDismissConfirm = {},
+                    onSilence = {}, onStop = {}, onRemindDeparture = {},
                 )
             }
         }

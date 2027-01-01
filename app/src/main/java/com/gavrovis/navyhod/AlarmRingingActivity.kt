@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import com.gavrovis.navyhod.ui.AlarmConfirmation
 import com.gavrovis.navyhod.ui.RingingScreen
 import com.gavrovis.navyhod.ui.theme.NaVykhodTheme
 import java.time.LocalDateTime
@@ -25,7 +24,6 @@ import java.time.LocalDateTime
  */
 class AlarmRingingActivity : ComponentActivity() {
 
-    private var confirmation by mutableStateOf<AlarmConfirmation?>(null)
     private var remainingMinutes by mutableIntStateOf(-1)
     private var lateMinutes by mutableIntStateOf(0)
     private var receiverRegistered = false
@@ -47,7 +45,6 @@ class AlarmRingingActivity : ComponentActivity() {
             "remaining" to intent?.getIntExtra(EXTRA_REMAINING, -1),
             "late" to intent?.getIntExtra(EXTRA_LATE_MINUTES, 0),
             "confirmStop" to intent?.getBooleanExtra(EXTRA_CONFIRM_STOP, false),
-            "confirmRemind" to intent?.getBooleanExtra(EXTRA_CONFIRM_REMIND, false),
             "ringing" to AlarmService.isRinging,
             "recreated" to (savedInstanceState != null),
             "locked" to {
@@ -70,12 +67,6 @@ class AlarmRingingActivity : ComponentActivity() {
         if (savedInstanceState != null) {
             remainingMinutes = savedInstanceState.getInt(EXTRA_REMAINING, remainingMinutes)
             lateMinutes = savedInstanceState.getInt(EXTRA_LATE_MINUTES, lateMinutes)
-            // Не теряем вопрос из нового интента (например, кнопку «Выключить» в шторке),
-            // если в сохранённом состоянии его не было.
-            savedInstanceState.getString(STATE_CONFIRMATION)
-                ?.let { name -> runCatching { AlarmConfirmation.valueOf(name) }.getOrNull() }
-                ?.takeIf { it != AlarmConfirmation.RemindDeparture || lateMinutes <= 0 }
-                ?.let { confirmation = it }
         }
 
         setContent {
@@ -91,37 +82,27 @@ class AlarmRingingActivity : ComponentActivity() {
                     lateMinutes = lateMinutes,
                     wakeLabel = settings.wakeLabel,
                     leaveLabel = settings.leaveLabel,
-                    confirmation = confirmation,
                     onSilence = {
                         AlarmLog.event("ring_screen_silence")
                         AlarmService.silence(this)
                         finishAndRemoveTask()
                     },
-                    onRequestStop = {
-                        AlarmLog.event("ring_screen_confirm_stop")
-                        confirmation = AlarmConfirmation.Stop
-                    },
-                    onRequestRemindDeparture = {
-                        AlarmLog.event("ring_screen_confirm_remind")
-                        confirmation = AlarmConfirmation.RemindDeparture
-                    },
-                    onConfirm = { action ->
-                        AlarmLog.event("ring_screen_confirm", "action" to action.name)
-                        confirmation = null
-                        when (action) {
-                            AlarmConfirmation.Stop -> AlarmService.stopAlarm(this)
-                            AlarmConfirmation.RemindDeparture -> AlarmService.remindDeparture(this)
-                        }
+                    onStop = {
+                        AlarmLog.event("ring_screen_stop")
+                        AlarmService.stopAlarm(this)
                         finishAndRemoveTask()
                     },
-                    onDismissConfirm = { confirmation = null },
+                    onRemindDeparture = {
+                        AlarmLog.event("ring_screen_remind")
+                        AlarmService.remindDeparture(this)
+                        finishAndRemoveTask()
+                    },
                 )
             }
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString(STATE_CONFIRMATION, confirmation?.name)
         outState.putInt(EXTRA_REMAINING, remainingMinutes)
         outState.putInt(EXTRA_LATE_MINUTES, lateMinutes)
         super.onSaveInstanceState(outState)
@@ -135,8 +116,8 @@ class AlarmRingingActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        AlarmLog.event("ring_screen_start", "ringing" to AlarmService.isRinging, "confirmation" to confirmation?.name)
-        if (!AlarmService.isRinging && confirmation == null) {
+        AlarmLog.event("ring_screen_start", "ringing" to AlarmService.isRinging)
+        if (!AlarmService.isRinging) {
             AlarmLog.event("ring_screen_close_stale")
             finishAndRemoveTask()
             return
@@ -162,21 +143,13 @@ class AlarmRingingActivity : ComponentActivity() {
 
     private fun readIntent(intent: Intent?) {
         if (intent == null) return
-        val nextLateMinutes = intent.getIntExtra(EXTRA_LATE_MINUTES, 0)
-        val requestedStop = intent.getBooleanExtra(EXTRA_CONFIRM_STOP, false)
-        val requestedRemind = intent.getBooleanExtra(EXTRA_CONFIRM_REMIND, false)
-        val previous = confirmation
         remainingMinutes = intent.getIntExtra(EXTRA_REMAINING, -1)
-        lateMinutes = nextLateMinutes
-        confirmation = when {
-            requestedStop -> AlarmConfirmation.Stop
-            // Кнопка «Напомнить» в шторке тоже проходит через вопрос «Вы уверены?».
-            requestedRemind && nextLateMinutes <= 0 -> AlarmConfirmation.RemindDeparture
-            // Новый сигнал в окне опоздания не должен сбрасывать вопрос об отключении.
-            previous == AlarmConfirmation.Stop && nextLateMinutes > 0 -> previous
-            // Вопрос «напомнить о выходе» остаётся, пока не началось опоздание.
-            previous == AlarmConfirmation.RemindDeparture && nextLateMinutes <= 0 -> previous
-            else -> null
+        lateMinutes = intent.getIntExtra(EXTRA_LATE_MINUTES, 0)
+        // Кнопка «Остановить» в шторке ведёт сразу к остановке, без вопроса.
+        if (intent.getBooleanExtra(EXTRA_CONFIRM_STOP, false)) {
+            AlarmLog.event("ring_screen_stop_from_notification")
+            AlarmService.stopAlarm(this)
+            finishAndRemoveTask()
         }
     }
 
@@ -184,7 +157,5 @@ class AlarmRingingActivity : ComponentActivity() {
         const val EXTRA_REMAINING = "extra_remaining"
         const val EXTRA_LATE_MINUTES = "extra_late_minutes"
         const val EXTRA_CONFIRM_STOP = "extra_confirm_stop"
-        const val EXTRA_CONFIRM_REMIND = "extra_confirm_remind"
-        private const val STATE_CONFIRMATION = "state_confirmation"
     }
 }
