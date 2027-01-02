@@ -104,7 +104,17 @@ class AlarmService : Service() {
         when (intent?.action) {
             ACTION_TRIGGER -> startAlarm(intent)
             ACTION_SILENCE -> finishRing()
-            ACTION_STOP_ALL -> handleStopAlarm(armWatch = true)
+            ACTION_STOP_ALL -> {
+                // Из шторки после выхода — чистая остановка без окна слежения:
+                // цикл уже опоздал, взводить слежение бессмысленно.
+                val active = SettingsStore(this).activeCycle()
+                val now = System.currentTimeMillis()
+                if (active != null && now >= active.leaveMillis) {
+                    handleStopAlarm(armWatch = false)
+                } else {
+                    handleStopAlarm(armWatch = true)
+                }
+            }
             ACTION_REMIND_ONLY -> handleRemindersOnly()
             ACTION_WATCH_TIMEOUT -> finishMovementWatchWindow()
             ACTION_DISABLE -> {
@@ -306,7 +316,15 @@ class AlarmService : Service() {
 
     private fun finishSession(refresh: Boolean = true) {
         AlarmLog.event("finish_session", "refresh" to refresh, "lateActive" to (lateJob?.isActive == true))
-        releaseAll()
+        // ВАЖНО: не отменяем lateJob здесь — finishSession() зовётся из хвоста
+        // самой lateJob (после последней реплики), а также из resumeReminders
+        // перед стартом late (lateJob там ещё не создан). Отмена себя безопасна
+        // для корутины (флаг isActive), но ломает guard-условия цикла; поэтому
+        // джобы гасим только в явных путях остановки (handleStopAlarm/DISABLE).
+        ringJob?.cancel()
+        ringJob = null
+        releaseAudio()
+        releaseScreenWakeLock()
         shutdownVoice()
         isRinging = false
         stopForegroundNow()
@@ -392,9 +410,23 @@ class AlarmService : Service() {
             beginMovementWatch(cycleToWatch, settings)
             return
         }
+        // Чистая остановка: отменяем все джобы молча и завершаем сервис
+        // принудительно, иначе уведомление может исчезнуть, а цикл — продолжить.
+        lateJob?.cancel()
+        lateJob = null
+        ringJob?.cancel()
+        ringJob = null
+        watchJob?.cancel()
+        watchJob = null
+        store.clearMovementWatch()
+        AlarmScheduler.cancelWatchTimeout(this)
+        stopMovementSensor()
+        movementAccumulator = null
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         finishSession(refresh = false)
         AlarmScheduler.reschedule(this, settings)
         StatusNotifier.refresh(this, settings)
+        stopSelf()
     }
 
     private fun beginMovementWatch(cycle: SettingsStore.ActiveCycle, settings: AlarmSettings) {
@@ -494,6 +526,9 @@ class AlarmService : Service() {
         isRinging = true
         showWaitingNotification()
         acquireWakeLock()
+        // Синхронная запись цикла перед стартом: canContinueReminders читает
+        // prefs в цикле, apply() мог ещё не долететь.
+        store.setActiveCycle(cycle)
         startLateSequence(cycle.leaveMillis)
     }
 
@@ -789,6 +824,7 @@ class AlarmService : Service() {
             "leave" to AlarmLog.formatTime(leaveMillis),
             "remindersOnly" to cycle.remindersOnly,
         )
+        acquireWakeLock()
         lateJob = scope.launch(start = CoroutineStart.LAZY) {
             val startedAt = System.currentTimeMillis()
             val elapsedOrigin = SystemClock.elapsedRealtime()
@@ -804,7 +840,10 @@ class AlarmService : Service() {
                 delay((due - nowMillis()).coerceAtLeast(0L))
                 if (!canContinueReminders(cycle)) break
                 acquireWakeLock()
+                // Гасим обычный ringJob/музыку этой минуты, но НЕ lateJob:
+                // releaseAll() здесь отменил бы сам цикл после первой реплики.
                 stopCurrentSignal(closeScreen = false)
+                isRinging = true
                 lastLateMinutes = minutes
                 startForegroundNow(
                     StatusNotifier.buildLate(this@AlarmService, minutes, showWindow = true),
@@ -820,6 +859,8 @@ class AlarmService : Service() {
                     "announceTime" to announce,
                 )
                 speakReminder(SpeechText.late(minutes, speechLang), repeats = 3, announceTime = announce)
+                // Пауза между минутами: освобождаем только аудио/экраны, не lateJob.
+                releaseAudioOnly()
                 minutes = maxOf(minutes + 1,
                     SchedulePlanner.nextLateMinute(nowMillis(), leaveMillis))
             }
@@ -832,7 +873,13 @@ class AlarmService : Service() {
 
     private fun canContinueReminders(cycle: SettingsStore.ActiveCycle): Boolean {
         val store = SettingsStore(this)
-        return store.load().enabled && !isCycleAlarmOff(cycle) && store.activeCycle() == cycle
+        val active = store.activeCycle() ?: return false
+        // Сравнение по полям, не по объекту: apply() асинхронен, объект из prefs
+        // может отставать на один setActiveCycle от sessionCycle.
+        return store.load().enabled && !isCycleAlarmOff(cycle) &&
+            active.leaveMillis == cycle.leaveMillis &&
+            active.wakeMillis == cycle.wakeMillis &&
+            !active.remindersOnly
     }
 
     /** Сработавший цикл относится к будильнику, который уже выключили или удалили. */
@@ -1081,6 +1128,14 @@ class AlarmService : Service() {
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
     }
 
+    /** Освобождение без отмены lateJob: используется внутри поздней последовательности. */
+    private fun releaseAudioOnly() {
+        releaseAudio()
+        releaseScreenWakeLock()
+        // WakeLock НЕ отпускаем: цикл живёт минутами, процесс должен докрутиться
+        // до следующей минуты и в паузе. Отпустит finishSession/cancel в стопе.
+    }
+
     private fun showRingScreen(remainingMinutes: Int, lateMinutes: Int = 0) {
         wakeScreen()
         ringScreenVisible = true
@@ -1191,11 +1246,13 @@ class AlarmService : Service() {
         }
 
         fun silence(context: Context) {
-            context.startService(Intent(context, AlarmService::class.java).setAction(ACTION_SILENCE))
+            ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java)
+                .setAction(ACTION_SILENCE))
         }
 
         fun stopAlarm(context: Context) {
-            context.startService(Intent(context, AlarmService::class.java).setAction(ACTION_STOP_ALL))
+            ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java)
+                .setAction(AlarmService.ACTION_STOP_ALL))
         }
 
         fun disable(context: Context) {

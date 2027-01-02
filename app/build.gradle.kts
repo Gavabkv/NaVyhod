@@ -21,8 +21,8 @@ android {
         applicationId = "com.gavrovis.navyhod"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.3.1"
+        versionCode = 9
+        versionName = "1.3.2"
     }
 
     signingConfigs {

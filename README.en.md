@@ -40,7 +40,9 @@ settings.
   "Remind" only voice departure reminders remain, for a full stop today's
   signals are off completely.
 * After departure time, regardless of the button pressed, only the late
-  voice plays — three times every minute; no music.
+  voice plays — three times every minute, with no 10-minute gaps; no music.
+  The "Stop" button in the shade after departure stops the late voice
+  completely and immediately (with no movement watch).
 * The alarm editor defines preparation time from wake-up to departure
   (40–150 minutes); you can set only the departure time — wake-up is
   calculated automatically.

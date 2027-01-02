@@ -286,7 +286,7 @@ object StatusNotifier {
     }
 
     private fun stopConfirmIntent(context: Context, remainingMinutes: Int): PendingIntent =
-        PendingIntent.getService(
+        PendingIntent.getForegroundService(
             context, RC_STOP,
             Intent(context, AlarmService::class.java).setAction(AlarmService.ACTION_STOP_ALL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -294,13 +294,13 @@ object StatusNotifier {
 
     /** «Напомнить» в шторке действует сразу — как кнопка на экране сигнала. */
     private fun remindConfirmIntent(context: Context, remainingMinutes: Int): PendingIntent =
-        PendingIntent.getService(
+        PendingIntent.getForegroundService(
             context, RC_REMIND_ONLY,
             Intent(context, AlarmService::class.java).setAction(AlarmService.ACTION_REMIND_ONLY),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun silenceIntent(context: Context): PendingIntent = PendingIntent.getService(
+    private fun silenceIntent(context: Context): PendingIntent = PendingIntent.getForegroundService(
         context, RC_SILENCE, Intent(context, AlarmService::class.java).setAction(AlarmService.ACTION_SILENCE),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

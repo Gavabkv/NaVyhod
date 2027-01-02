@@ -50,6 +50,12 @@ class AlarmLifecycleTest {
         controller = null
     }
 
+    private fun mainWakeLockHeld(service: AlarmService): Boolean {
+        val field = AlarmService::class.java.getDeclaredField("wakeLock").apply { isAccessible = true }
+        val lock = field.get(service) as? android.os.PowerManager.WakeLock ?: return false
+        return lock.isHeld
+    }
+
     private fun service(): AlarmService = Robolectric.buildService(AlarmService::class.java)
         .create().also { controller = it }.get()
 
@@ -160,6 +166,39 @@ class AlarmLifecycleTest {
     }
 
     @Test
+    fun `late voice repeats every minute for three consecutive minutes`() {
+        val store = SettingsStore(context)
+        store.save(settings().copy(announceTimeOnLate = false))
+        val alarm = service()
+        startDeparture(alarm, delayMillis = 61_000L)
+        // Та же cadence, что у соседних тестов: minute-шаги + completeSpeech.
+        // Первый шаг после delayChip=61s уже в minute=2 — проверяем последовательность.
+        for (expectedMinute in listOf(2, 3, 4)) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
+            assertEquals(List(3) { SpeechText.late(expectedMinute) }, completeSpeech(repeats = 3))
+            assertTrue(AlarmService.isRinging)
+        }
+    }
+
+    @Test
+    fun `stop from shade after departure stops late voice permanently`() {
+        val store = SettingsStore(context)
+        store.save(settings().copy(announceTimeOnLate = false))
+        val alarm = service()
+        startDeparture(alarm, delayMillis = 61_000L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        assertTrue(AlarmService.isRinging)
+        alarm.onStartCommand(Intent(context, AlarmService::class.java)
+            .setAction(AlarmService.ACTION_STOP_ALL), 0, 5)
+        assertFalse(AlarmService.isRinging)
+        assertNull(store.movementWatch())
+        val spokenBefore = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).spokenTextList.size
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(3))
+        assertEquals(spokenBefore,
+            shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).spokenTextList.size)
+    }
+
+    @Test
     fun `ringing acquires a screen wake lock before showing the window`() {
         SettingsStore(context).save(settings())
         val alarm = service()
@@ -266,14 +305,14 @@ class AlarmLifecycleTest {
             assertEquals(List(3) { SpeechText.late(minute) }, completeSpeech(repeats = 3))
             assertTrue(AlarmService.isRinging)
             assertFalse(shadowOf(alarm).isStoppedBySelf)
-            assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
+            assertTrue(mainWakeLockHeld(alarm))
         }
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL)
             , 0, 2)
         assertFalse(AlarmService.isRinging)
         assertNull(SettingsStore(context).activeCycle())
-        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+        assertFalse(mainWakeLockHeld(alarm))
         val last = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
         assertTrue(last === ShadowTextToSpeech.getLastTextToSpeechInstance())
@@ -789,7 +828,7 @@ class AlarmLifecycleTest {
         val store = SettingsStore(context)
         store.save(settings())
         val alarm = service()
-        startDeparture(alarm)
+        startBeforeDeparture(alarm, 90)
         assertTrue(AlarmService.isRinging)
         alarm.onStartCommand(Intent(context, AlarmService::class.java)
             .setAction(AlarmService.ACTION_STOP_ALL), 0, 2)
