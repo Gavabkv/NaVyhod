@@ -280,6 +280,30 @@ class SchedulePlannerTest {
     }
 
     @Test
+    fun `next late at honors the repeat grid`() {
+        val leave = 10_000_000L
+        // Шаг 60 сек совпадает со старой минутной сеткой.
+        assertEquals(leave + 60_000L, SchedulePlanner.nextLateAt(leave, leave, 60))
+        // С допуском 5 сек точка на 60-й секунде ещё «сейчас» при now=61s и 70s;
+        // при now=115s (точка 120 в допуске 5 сек) — уже она, при 116s — следующая.
+        assertEquals(leave + 60_000L, SchedulePlanner.nextLateAt(leave + 61_000L, leave, 60))
+        assertEquals(leave + 60_000L, SchedulePlanner.nextLateAt(leave + 70_000L, leave, 60))
+        assertEquals(leave + 120_000L, SchedulePlanner.nextLateAt(leave + 115_000L, leave, 60))
+        assertEquals(leave + 120_000L, SchedulePlanner.nextLateAt(leave + 116_000L, leave, 60))
+        assertEquals(leave + 180_000L, SchedulePlanner.nextLateAt(leave + 176_000L, leave, 60))
+        // Шаг 30 сек: точки каждые полминуты (с тем же допуском 5 сек).
+        assertEquals(leave + 30_000L, SchedulePlanner.nextLateAt(leave, leave, 30))
+        assertEquals(leave + 30_000L, SchedulePlanner.nextLateAt(leave + 31_000L, leave, 30))
+        assertEquals(leave + 60_000L, SchedulePlanner.nextLateAt(leave + 56_000L, leave, 30))
+        assertEquals(leave + 60_000L, SchedulePlanner.nextLateAt(leave + 61_000L, leave, 30))
+        assertEquals(leave + 90_000L, SchedulePlanner.nextLateAt(leave + 86_000L, leave, 30))
+        // Шаг 300 сек (5 минут): точка на границе допуска принадлежит «сейчас».
+        assertEquals(leave + 300_000L, SchedulePlanner.nextLateAt(leave + 10_000L, leave, 300))
+        assertEquals(leave + 300_000L, SchedulePlanner.nextLateAt(leave + 301_000L, leave, 300))
+        assertEquals(leave + 300_000L, SchedulePlanner.nextLateAt(leave + 310_000L, leave, 300))
+    }
+
+    @Test
     fun `departure phrase grammar`() {
         assertEquals("Через 20 минут надо выйти", SpeechText.departure(20))
         assertEquals("Через 15 минут надо выйти", SpeechText.departure(15))

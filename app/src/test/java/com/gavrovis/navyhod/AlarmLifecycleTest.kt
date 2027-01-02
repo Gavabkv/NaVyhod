@@ -172,7 +172,7 @@ class AlarmLifecycleTest {
         val alarm = service()
         startDeparture(alarm, delayMillis = 61_000L)
         // Та же cadence, что у соседних тестов: minute-шаги + completeSpeech.
-        // Первый шаг после delayChip=61s уже в minute=2 — проверяем последовательность.
+        // Старт с задержкой 61s: первая проверенная минута уже 2-я.
         for (expectedMinute in listOf(2, 3, 4)) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
             assertEquals(List(3) { SpeechText.late(expectedMinute) }, completeSpeech(repeats = 3))
@@ -1447,7 +1447,11 @@ class AlarmLifecycleTest {
         assertEquals(30, store.load().movementWatchSeconds)
         store.save(settings().copy(movementWatchEnabled = true, movementWatchSeconds = 999))
         assertTrue(store.load().movementWatchEnabled)
-        assertEquals(60, store.load().movementWatchSeconds)
+        assertEquals(30, store.load().movementWatchSeconds)
+        store.save(settings().copy(lateRepeatSeconds = 90))
+        assertEquals(90, store.load().lateRepeatSeconds)
+        store.save(settings().copy(lateRepeatSeconds = 9999))
+        assertEquals(300, store.load().lateRepeatSeconds)
     }
 
     private fun confirmedStop(alarm: AlarmService) {

@@ -120,8 +120,10 @@ object AlarmScheduler {
             }
             // Страховочный будильник опоздания: cancelAll выше снял старый,
             // а процесс может погибнуть в любой момент между репликами.
-            val backstopAt = active.leaveMillis +
-                SchedulePlanner.nextLateMinute(fromMillis, active.leaveMillis) * 60_000L
+            val stepMs = settings.lateRepeatSeconds.coerceIn(30, 300) * 1_000L
+            var backstopAt = SchedulePlanner.nextLateAt(fromMillis, active.leaveMillis, settings.lateRepeatSeconds)
+            // Точка в пределах допуска «сейчас» для страховки бесполезна — следующая.
+            while (backstopAt - fromMillis < 5_000L) backstopAt += stepMs
             if (backstopAt - fromMillis >= 5_000L) {
                 AlarmLog.event("late_backstop_armed", "at" to AlarmLog.formatTime(backstopAt))
                 armLateBackstop(context, active, backstopAt)

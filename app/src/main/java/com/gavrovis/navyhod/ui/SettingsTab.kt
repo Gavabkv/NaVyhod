@@ -161,6 +161,16 @@ fun SettingsTab(
                 tag = "tts_lead",
                 onChange = { onChange(settings.copy(ttsLeadMinutes = it)) },
             )
+            Spacer(Modifier.height(8.dp))
+            ValueSlider(
+                title = stringResource(R.string.settings_late_repeat),
+                valueLabel = stringResource(R.string.seconds, settings.lateRepeatSeconds),
+                value = settings.lateRepeatSeconds,
+                range = 30..300,
+                step = 30,
+                tag = "late_repeat",
+                onChange = { onChange(settings.copy(lateRepeatSeconds = it)) },
+            )
         }
         Spacer(Modifier.height(12.dp))
 
@@ -190,7 +200,7 @@ fun SettingsTab(
                 title = stringResource(R.string.settings_movement_seconds),
                 valueLabel = stringResource(R.string.seconds, settings.movementWatchSeconds),
                 value = settings.movementWatchSeconds,
-                range = 5..60,
+                range = 5..30,
                 step = 5,
                 enabled = settings.movementWatchEnabled,
                 tag = "movement_watch_seconds",

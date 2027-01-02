@@ -830,8 +830,10 @@ class AlarmService : Service() {
             val elapsedOrigin = SystemClock.elapsedRealtime()
             fun nowMillis() = startedAt + SystemClock.elapsedRealtime() - elapsedOrigin
             var minutes = SchedulePlanner.nextLateMinute(nowMillis(), leaveMillis)
+            var due = SchedulePlanner.nextLateAt(
+                nowMillis(), leaveMillis, SettingsStore(this@AlarmService).load().lateRepeatSeconds,
+            )
             while (isActive && canContinueReminders(cycle)) {
-                val due = leaveMillis + minutes * 60_000L
                 // Будильник на ближайшую минуту в системе: если процесс убьют
                 // между репликами, сервис перезапустится и продолжит опоздание.
                 if (due - nowMillis() >= 5_000L) {
@@ -859,10 +861,21 @@ class AlarmService : Service() {
                     "announceTime" to announce,
                 )
                 speakReminder(SpeechText.late(minutes, speechLang), repeats = 3, announceTime = announce)
-                // Пауза между минутами: освобождаем только аудио/экраны, не lateJob.
+                // Пауза между репликами: освобождаем только аудио/экраны, не lateJob.
                 releaseAudioOnly()
                 minutes = maxOf(minutes + 1,
                     SchedulePlanner.nextLateMinute(nowMillis(), leaveMillis))
+                // Следующая точка — строго после только что прозвучавшей:
+                // иначе сетка, уже пройденная за время речи, даст лишнюю реплику.
+                val stepMs = SettingsStore(this@AlarmService).load().lateRepeatSeconds
+                    .coerceIn(30, 300) * 1_000L
+                due = maxOf(
+                    due + stepMs,
+                    SchedulePlanner.nextLateAt(
+                        nowMillis(), leaveMillis,
+                        SettingsStore(this@AlarmService).load().lateRepeatSeconds,
+                    ),
+                )
             }
             lateJob = null
             AlarmLog.event("late_sequence_done", "lastLateMinutes" to lastLateMinutes)

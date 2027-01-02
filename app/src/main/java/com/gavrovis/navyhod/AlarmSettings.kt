@@ -32,6 +32,8 @@ data class AlarmSettings(
     val movementWatchEnabled: Boolean = true,
     /** Сколько суммарно секунд движения нужно, чтобы считать, что встал. */
     val movementWatchSeconds: Int = 10,
+    /** Как часто повторять голос про опоздание после выхода, секунд. */
+    val lateRepeatSeconds: Int = 60,
     val preNotifyEnabled: Boolean = true,
     val enabled: Boolean = false,
     val preparationMinutes: Int = 90,

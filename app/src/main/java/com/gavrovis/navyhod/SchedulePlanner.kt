@@ -79,6 +79,16 @@ object SchedulePlanner {
         return if (leaveMillis + minutes * 60_000L < nowMillis - 5_000L) minutes + 1 else minutes
     }
 
+    /** Следующая точка late-последовательности: leave + k * repeatSeconds (k >= 1). */
+    fun nextLateAt(nowMillis: Long, leaveMillis: Long, repeatSeconds: Int): Long {
+        val step = repeatSeconds.coerceIn(30, 300) * 1_000L
+        val elapsed = (nowMillis - leaveMillis).coerceAtLeast(0L)
+        // Кратчайшая точка сетки не раньше now-5с: точка ровно на границе шага
+        // принадлежит «сейчас» (delay 0), прошедшая больше допуска — пропускается.
+        val k = maxOf(1L, (elapsed + 5_000L) / step)
+        return leaveMillis + k * step
+    }
+
     fun remainingMinutes(nowMillis: Long, leaveMillis: Long): Int {
         val remainingMillis = (leaveMillis - nowMillis).coerceAtLeast(0L)
         return ((remainingMillis + 59_999L) / 60_000L).toInt()

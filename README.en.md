@@ -33,16 +33,17 @@ settings.
   check button (resets the daily interval).
 * "Stop music, but remind me to leave" and "Stop the signals" no longer ask
   "Are you sure?". Instead the app watches the accelerometer for 10 minutes:
-  if there was not enough movement in total (configurable, 5–60 seconds,
+  if there was not enough movement in total (configurable, 5–30 seconds,
   10 by default), the alarm rings again. For "Remind" a lack of movement
   reverts the cycle to ordinary signals (like "Silence"); for a full stop the
   cycle resumes with a signal. Enough movement means you got up: for
   "Remind" only voice departure reminders remain, for a full stop today's
   signals are off completely.
 * After departure time, regardless of the button pressed, only the late
-  voice plays — three times every minute, with no 10-minute gaps; no music.
-  The "Stop" button in the shade after departure stops the late voice
-  completely and immediately (with no movement watch).
+  voice plays — three times at a configurable interval (30 seconds to
+  5 minutes in voice settings, 1 minute by default), with no 10-minute
+  gaps; no music. The "Stop" button in the shade after departure stops
+  the late voice completely and immediately (with no movement watch).
 * The alarm editor defines preparation time from wake-up to departure
   (40–150 minutes); you can set only the departure time — wake-up is
   calculated automatically.

@@ -135,7 +135,8 @@ class SettingsStore(context: Context) {
             ttsLeadMinutes = prefs.getInt(KEY_TTS_LEAD, 30),
             ringSeconds = prefs.getInt(KEY_RING_SECONDS, 40).coerceIn(20, 60),
             movementWatchEnabled = prefs.getBoolean(KEY_MOVEMENT_WATCH_ENABLED, true),
-            movementWatchSeconds = prefs.getInt(KEY_MOVEMENT_WATCH_SECONDS, 10).coerceIn(5, 60),
+            movementWatchSeconds = prefs.getInt(KEY_MOVEMENT_WATCH_SECONDS, 10).coerceIn(5, 30),
+            lateRepeatSeconds = prefs.getInt(KEY_LATE_REPEAT_SECONDS, 60).coerceIn(30, 300),
             preNotifyEnabled = prefs.getBoolean(KEY_PRE_NOTIFY, true),
             enabled = alarms.any { it.enabled },
             preparationMinutes = focus?.preparationMinutes ?: 90,
@@ -203,7 +204,8 @@ class SettingsStore(context: Context) {
             .putInt(KEY_TTS_LEAD, settings.ttsLeadMinutes)
             .putInt(KEY_RING_SECONDS, settings.ringSeconds.coerceIn(20, 60))
             .putBoolean(KEY_MOVEMENT_WATCH_ENABLED, settings.movementWatchEnabled)
-            .putInt(KEY_MOVEMENT_WATCH_SECONDS, settings.movementWatchSeconds.coerceIn(5, 60))
+            .putInt(KEY_MOVEMENT_WATCH_SECONDS, settings.movementWatchSeconds.coerceIn(5, 30))
+            .putInt(KEY_LATE_REPEAT_SECONDS, settings.lateRepeatSeconds.coerceIn(30, 300))
             .putBoolean(KEY_PRE_NOTIFY, settings.preNotifyEnabled)
             .putBoolean(KEY_ENABLED, settings.enabled)
             .putInt(KEY_PREPARATION, settings.preparationMinutes.coerceIn(40, 150))
@@ -551,6 +553,7 @@ class SettingsStore(context: Context) {
         const val KEY_LAST_UPDATE_CHECK = "last_update_check_at"
         const val KEY_MOVEMENT_WATCH_ENABLED = "movement_watch_enabled"
         const val KEY_MOVEMENT_WATCH_SECONDS = "movement_watch_seconds"
+        const val KEY_LATE_REPEAT_SECONDS = "late_repeat_seconds"
         const val KEY_WATCH_WAKE = "watch_wake"
         const val KEY_WATCH_LEAVE = "watch_leave"
         const val KEY_WATCH_ALARM_ID = "watch_alarm_id"
